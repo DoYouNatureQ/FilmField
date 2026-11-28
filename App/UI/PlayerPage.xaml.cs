@@ -1,6 +1,10 @@
 using FilmField.Services;
 using FFmpegInteropX;
+using LibVLCSharp.Shared.Structures;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.DirectX;
 using Microsoft.Graphics.Canvas.Effects;
+using Microsoft.Graphics.Canvas.UI.Composition;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
@@ -15,6 +19,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Hosting;
 using System.Numerics;
+using System.Threading;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Graphics.Imaging;
@@ -22,12 +27,16 @@ using Windows.Storage;
 using Windows.Storage.Streams;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
+using System.Runtime.InteropServices;
 
 namespace FilmField.Views;
 
 public sealed partial class PlayerPage : Page
 {
     private const double SeekDragThreshold = 4;
+    private const int BarSampleWidth = 640;
+    private const int BarSampleHeight = 360;
+    private const int PointerExitGraceMs = 200;
 
     private static string _title = "";
 
@@ -60,6 +69,8 @@ public sealed partial class PlayerPage : Page
     private int _embeddedTrackIndex = -1;
     private bool _overlayShown = true;
     private int _loadGen;
+    private int _switchCoverGen;
+    private Storyboard? _switchCoverStoryboard;
 
     private readonly DispatcherQueueTimer _positionTimer;
     private readonly DispatcherQueueTimer _hideTimer;
@@ -68,7 +79,8 @@ public sealed partial class PlayerPage : Page
     private readonly DispatcherQueueTimer _osdTimer;
     private readonly DispatcherQueueTimer _volumeOsdTimer;
     private readonly DispatcherQueueTimer _toastTimer;
-    private readonly DispatcherQueueTimer _scaleFlushTimer;
+    private readonly DispatcherQueueTimer _switchCoverDelayTimer;
+    private readonly DispatcherQueueTimer _switchCoverFallbackTimer;
 
     private PlaybackService Playback => PlaybackService.Instance;
     private PlaylistService Playlist => PlaylistService.Instance;
@@ -77,12 +89,40 @@ public sealed partial class PlayerPage : Page
 
     private SpriteVisual? _barBlurVisual;
     private CompositionRoundedRectangleGeometry? _barBlurClip;
+    private CompositionEffectBrush? _barBackdropBrush;
+    private CompositionEffectBrush? _barSampleEffectBrush;
+    private CompositionSurfaceBrush? _barSampleSurfaceBrush;
+    private CompositionDrawingSurface? _barSampleSurface;
+    private SpriteVisual? _barFrozenVisual;
+    private CompositionRoundedRectangleGeometry? _barFrozenClip;
+    private CompositionEffectBrush? _barFrozenEffectBrush;
+    private CompositionSurfaceBrush? _barFrozenSurfaceBrush;
+    private CompositionDrawingSurface? _barFrozenSurface;
+    private CompositionGraphicsDevice? _barGraphicsDevice;
+    private CanvasDevice? _barCanvasDevice;
+
+    private SpriteVisual? _videoVisual;
+    private CompositionSurfaceBrush? _videoBrush;
+    private CompositionDrawingSurface? _videoSurface;
+    private CompositionGraphicsDevice? _videoGraphicsDevice;
+    private CanvasDevice? _videoCanvasDevice;
+    private readonly object _videoFrameGate = new();
+    private byte[]? _videoBufferA;
+    private byte[]? _videoBufferB;
+    private byte[]? _videoReadyFrame;
+    private bool _videoWriteA = true;
+    private int _videoFrameWidth;
+    private int _videoFrameHeight;
+    private int _videoDrawPosted;
+
+    private long _lastPointerMoveTick;
 
     public PlayerPage()
     {
         InitializeComponent();
 
-        PlayerElement.SetMediaPlayer(Playback.Player);
+        SetupVideoSurface();
+        ApplyZoomMode();
         SyncVideoVisibility();
         SetupBarBlur();
 
@@ -90,6 +130,8 @@ public sealed partial class PlayerPage : Page
         Playback.MediaOpened += OnMediaOpened;
         Playback.MediaEnded += OnMediaEnded;
         Playback.MediaFailed += OnMediaFailed;
+        Playback.VideoFrameArrived += OnVideoFrameArrived;
+        Playback.VideoSizeChanged += OnVideoSizeChanged;
 
         Playlist.QueueChanged += OnPlaylistQueueChanged;
         Playlist.CurrentIndexChanged += OnPlaylistCurrentIndexChanged;
@@ -107,6 +149,10 @@ public sealed partial class PlayerPage : Page
         ProgressSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(ProgressSlider_PointerReleased), true);
         ProgressSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(ProgressSlider_PointerCaptureLost), true);
         ProgressSlider.AddHandler(PointerMovedEvent, new PointerEventHandler(ProgressSlider_PointerMoved), true);
+
+        Root.AddHandler(PointerPressedEvent, new PointerEventHandler(Root_PointerPressed), true);
+        Root.AddHandler(PointerMovedEvent, new PointerEventHandler(Root_PointerMoved), true);
+        Root.AddHandler(PointerExitedEvent, new PointerEventHandler(Root_PointerExited), true);
 
         _hideTimer = DispatcherQueue.CreateTimer();
         _hideTimer.Interval = TimeSpan.FromSeconds(2.5);
@@ -150,14 +196,20 @@ public sealed partial class PlayerPage : Page
         _toastTimer.IsRepeating = false;
         _toastTimer.Tick += (_, _) => TitleHost.Visibility = Visibility.Collapsed;
 
-        _scaleFlushTimer = DispatcherQueue.CreateTimer();
-        _scaleFlushTimer.Interval = TimeSpan.FromMilliseconds(200);
-        _scaleFlushTimer.IsRepeating = false;
-        _scaleFlushTimer.Tick += (_, _) => FlushPresentation();
+        _switchCoverDelayTimer = DispatcherQueue.CreateTimer();
+        _switchCoverDelayTimer.Interval = TimeSpan.FromMilliseconds(70);
+        _switchCoverDelayTimer.IsRepeating = false;
+        _switchCoverDelayTimer.Tick += (_, _) => FadeOutSwitchCover();
+
+        _switchCoverFallbackTimer = DispatcherQueue.CreateTimer();
+        _switchCoverFallbackTimer.Interval = TimeSpan.FromSeconds(3);
+        _switchCoverFallbackTimer.IsRepeating = false;
+        _switchCoverFallbackTimer.Tick += (_, _) => FadeOutSwitchCover();
 
         Root.AddHandler(TappedEvent, new TappedEventHandler(Root_Tapped), true);
         Root.SizeChanged += (_, _) =>
         {
+            UpdateVideoLayout();
             if (_renderedCue?.Image is { } image)
             {
                 _ = RenderPgsAsync(image, _renderedCue);
@@ -183,19 +235,42 @@ public sealed partial class PlayerPage : Page
         SyncMaterial(MainWindow.Instance is not { } window ||
             window.IsImmersive ||
             window.ActiveBackdropMode == AppSettings.BackdropOff);
-        Playback.StepFrame();
         ShowTitle(_title);
         _positionTimer.Start();
         ShowOverlay();
-        _ = TryRestoreLastFileAsync();
+        _ = RestorePlaybackAsync();
+    }
+
+    private async Task RestorePlaybackAsync()
+    {
+        if (_suppressRestore)
+        {
+            return;
+        }
+        try
+        {
+            if (await Playlist.RestoreAsync())
+            {
+                _suppressRestore = true;
+                await PlayCurrentAsync(false);
+                return;
+            }
+        }
+        catch
+        {
+        }
+        await TryRestoreLastFileAsync();
     }
 
     private void OnPageUnloaded(object sender, RoutedEventArgs e)
     {
+        SaveResumeProgress();
         Playback.StateChanged -= OnPlaybackStateChanged;
         Playback.MediaOpened -= OnMediaOpened;
         Playback.MediaEnded -= OnMediaEnded;
         Playback.MediaFailed -= OnMediaFailed;
+        Playback.VideoFrameArrived -= OnVideoFrameArrived;
+        Playback.VideoSizeChanged -= OnVideoSizeChanged;
         Playlist.QueueChanged -= OnPlaylistQueueChanged;
         Playlist.CurrentIndexChanged -= OnPlaylistCurrentIndexChanged;
         if (MainWindow.Instance is { } main)
@@ -205,11 +280,17 @@ public sealed partial class PlayerPage : Page
         _positionTimer.Stop();
         _hideTimer.Stop();
         _previewShowTimer.Stop();
+        _previewExactTimer.Stop();
         _osdTimer.Stop();
+        _volumeOsdTimer.Stop();
         _toastTimer.Stop();
-        _scaleFlushTimer.Stop();
+        _switchCoverFallbackTimer.Stop();
+        _switchCoverDelayTimer.Stop();
+        StopSwitchCoverAnimation();
+        _loadGen++;
         _previewCts?.Cancel();
-        PlayerElement.SetMediaPlayer(null);
+        DisposeVideoSurface();
+        DisposeBarSampler();
     }
 
     public async Task LoadFilesAsync(IReadOnlyList<StorageFile> files, bool autoplay = true, int startIndex = 0)
@@ -231,6 +312,13 @@ public sealed partial class PlayerPage : Page
         {
             return;
         }
+        var sameMedia = Playback.HasMedia &&
+            string.Equals(Playback.CurrentPath, file.Path, StringComparison.OrdinalIgnoreCase) &&
+            Playback.State is not MediaPlaybackState.None;
+        if (!sameMedia)
+        {
+            ShowSwitchCover(gen);
+        }
         _lastSavedResume = 0;
         ShowVideoTitle(file.Path);
         _previewCts?.Cancel();
@@ -245,29 +333,48 @@ public sealed partial class PlayerPage : Page
         _exactCache.Clear();
         try
         {
-            var item = await Playback.CreatePlaybackItemAsync(file);
             if (gen != _loadGen)
             {
                 return;
             }
-            if (item is null)
+            if (sameMedia)
             {
-                throw new InvalidOperationException(LocalizationService.L("无法创建播放项"));
-            }
-            Playback.Load(item);
-            SwitchCover.Visibility = Visibility.Visible;
-            SyncVideoVisibility();
-            ResetEmbeddedTracks();
-            PrepareResumePosition(file, autoplay);
-            if (autoplay)
-            {
-                Playback.Play();
+                SyncVideoVisibility();
+                try
+                {
+                    _embeddedTrackIndex = Playback.SelectedSubtitleTrack;
+                }
+                catch
+                {
+                    _embeddedTrackIndex = -1;
+                }
+                ResizeVideoSurfaceToStream();
             }
             else
             {
-                Playback.Pause();
+                Playback.Open(file.Path);
+                SyncVideoVisibility();
+                PrepareResumePosition(file);
+                if (autoplay)
+                {
+                    Playback.Play();
+                }
+                else
+                {
+                    Playback.Pause();
+                }
+                var resume = _pendingResumeSeconds;
+                if (!autoplay && resume is { } seconds)
+                {
+                    _ = ApplyResumeWhenReadyAsync(gen, seconds);
+                }
             }
             SyncPlayState();
+            EnsureBarSampleBrush();
+            if (_barBlurVisual is not null && _barSampleEffectBrush is not null)
+            {
+                _barBlurVisual.Brush = _barSampleEffectBrush;
+            }
             _cues = LoadCuesFor(file.Path);
             _renderedCue = null;
             SubtitleText.Text = "";
@@ -276,10 +383,15 @@ public sealed partial class PlayerPage : Page
             SettingsService.Save();
             RefreshTransportButtons();
             ShowOverlay();
+            if (sameMedia && _previewFrames is { Length: > 0 } frames && frames.Any(f => !File.Exists(f)))
+            {
+                _ = PreviewService.EnsureFramesAsync(
+                    file.Path, Playback.Duration.TotalSeconds, _previewCts?.Token ?? CancellationToken.None);
+            }
         }
         catch (Exception ex)
         {
-            SwitchCover.Visibility = Visibility.Collapsed;
+            HideSwitchCoverInstant();
             ShowTitle(LocalizationService.L("无法打开：{0}", ex.Message));
             ShowOverlay();
         }
@@ -337,7 +449,11 @@ public sealed partial class PlayerPage : Page
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            SwitchCover.Visibility = Visibility.Collapsed;
+            if (_switchCoverGen == _loadGen)
+            {
+                _switchCoverDelayTimer.Stop();
+                _switchCoverDelayTimer.Start();
+            }
             ApplyPendingResume();
             var file = Playlist.Current;
             if (file is not null)
@@ -376,7 +492,10 @@ public sealed partial class PlayerPage : Page
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            SwitchCover.Visibility = Visibility.Collapsed;
+            if (_switchCoverGen == _loadGen)
+            {
+                HideSwitchCoverInstant();
+            }
             ShowTitle(LocalizationService.L("解码失败：{0}", message));
             ShowOverlay();
         });
@@ -384,19 +503,43 @@ public sealed partial class PlayerPage : Page
 
     private void SyncVideoVisibility()
     {
-        var hasMedia = Playback.CurrentItem is not null;
+        var hasMedia = Playback.HasMedia;
         EmptyHint.Visibility = hasMedia ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void PrepareResumePosition(StorageFile file, bool autoplay)
+    private void PrepareResumePosition(StorageFile file)
     {
-        if (!autoplay || !SettingsService.Current.ResumeEnabled ||
+        if (!SettingsService.Current.ResumeEnabled ||
             !SettingsService.Current.ResumePositions.TryGetValue(file.Path, out var seconds))
         {
             _pendingResumeSeconds = null;
             return;
         }
         _pendingResumeSeconds = seconds;
+    }
+
+    private async Task ApplyResumeWhenReadyAsync(int gen, double seconds)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(100);
+            if (gen != _loadGen)
+            {
+                return;
+            }
+            var duration = Playback.Duration;
+            if (duration.TotalSeconds <= 5 ||
+                Playback.State is not (MediaPlaybackState.Paused or MediaPlaybackState.Playing))
+            {
+                continue;
+            }
+            if (seconds > 5 && seconds < duration.TotalSeconds * 0.95)
+            {
+                Playback.Seek(TimeSpan.FromSeconds(seconds));
+                UpdatePositionUI();
+            }
+            return;
+        }
     }
 
     private void ApplyPendingResume()
@@ -418,7 +561,7 @@ public sealed partial class PlayerPage : Page
     private void SaveResumeProgress()
     {
         if (!SettingsService.Current.ResumeEnabled ||
-            Playback.Session.PlaybackState != MediaPlaybackState.Playing)
+            Playback.State != MediaPlaybackState.Playing)
         {
             return;
         }
@@ -486,7 +629,7 @@ public sealed partial class PlayerPage : Page
             SuggestedStartLocation = PickerLocationId.VideosLibrary,
             ViewMode = PickerViewMode.List
         };
-        foreach (var ext in PlaybackService.VideoExtensions)
+        foreach (var ext in MediaTypes.VideoExtensions)
         {
             picker.FileTypeFilter.Add(ext);
         }
@@ -534,7 +677,7 @@ public sealed partial class PlayerPage : Page
         var color = main.ThemedBrush("LibraryCardFillBrush") is SolidColorBrush solid
             ? solid.Color
             : Colors.Black;
-        return new SolidColorBrush(new Windows.UI.Color { A = 0x99, R = color.R, G = color.G, B = color.B });
+        return new SolidColorBrush(new Windows.UI.Color { A = 0xA8, R = color.R, G = color.G, B = color.B });
     }
 
     private void SetupBarBlur()
@@ -542,21 +685,42 @@ public sealed partial class PlayerPage : Page
         try
         {
             var compositor = ElementCompositionPreview.GetElementVisual(ControlBarBorder).Compositor;
-            var blur = new GaussianBlurEffect
+            var backdropBlur = new GaussianBlurEffect
             {
                 Name = "Blur",
                 BlurAmount = 24,
                 BorderMode = EffectBorderMode.Hard,
                 Source = new CompositionEffectSourceParameter("backdrop")
             };
-            var brush = compositor.CreateEffectFactory(blur).CreateBrush();
-            brush.SetSourceParameter("backdrop", compositor.CreateBackdropBrush());
+            _barBackdropBrush = compositor.CreateEffectFactory(backdropBlur).CreateBrush();
+            _barBackdropBrush.SetSourceParameter("backdrop", compositor.CreateBackdropBrush());
+
+            var sampleBlur = new GaussianBlurEffect
+            {
+                Name = "Blur",
+                BlurAmount = 24,
+                BorderMode = EffectBorderMode.Hard,
+                Source = new CompositionEffectSourceParameter("sampled")
+            };
+            var sampleFactory = compositor.CreateEffectFactory(sampleBlur);
+            _barSampleEffectBrush = sampleFactory.CreateBrush();
+            _barFrozenEffectBrush = sampleFactory.CreateBrush();
+
             _barBlurClip = compositor.CreateRoundedRectangleGeometry();
             _barBlurClip.CornerRadius = new Vector2(10, 10);
+            _barFrozenClip = compositor.CreateRoundedRectangleGeometry();
+            _barFrozenClip.CornerRadius = new Vector2(10, 10);
             _barBlurVisual = compositor.CreateSpriteVisual();
-            _barBlurVisual.Brush = brush;
+            _barBlurVisual.Brush = _barBackdropBrush;
             _barBlurVisual.Clip = compositor.CreateGeometricClip(_barBlurClip);
-            ElementCompositionPreview.SetElementChildVisual(BarGlassHost, _barBlurVisual);
+            _barFrozenVisual = compositor.CreateSpriteVisual();
+            _barFrozenVisual.Brush = _barBackdropBrush;
+            _barFrozenVisual.Clip = compositor.CreateGeometricClip(_barFrozenClip);
+            _barFrozenVisual.Opacity = 0;
+            var container = compositor.CreateContainerVisual();
+            container.Children.InsertAtTop(_barBlurVisual);
+            container.Children.InsertAtTop(_barFrozenVisual);
+            ElementCompositionPreview.SetElementChildVisual(BarGlassHost, container);
             ControlBarBorder.SizeChanged += (_, _) => UpdateBarGlassLayout();
             Root.SizeChanged += (_, _) => UpdateBarGlassLayout();
             UpdateBarGlassLayout();
@@ -577,6 +741,327 @@ public sealed partial class PlayerPage : Page
         _barBlurVisual.Offset = new Vector3((float)origin.X, (float)origin.Y, 0);
         _barBlurVisual.Size = size;
         _barBlurClip.Size = size;
+        if (_barFrozenVisual is not null && _barFrozenClip is not null)
+        {
+            _barFrozenVisual.Offset = new Vector3((float)origin.X, (float)origin.Y, 0);
+            _barFrozenVisual.Size = size;
+            _barFrozenClip.Size = size;
+        }
+    }
+
+    private CompositionSurfaceBrush? EnsureBarSampleBrush()
+    {
+        if (_barSampleSurfaceBrush is not null)
+        {
+            return _barSampleSurfaceBrush;
+        }
+        try
+        {
+            var compositor = _barBlurVisual?.Compositor;
+            if (compositor is null || _barSampleEffectBrush is null || _barFrozenEffectBrush is null || _barFrozenVisual is null)
+            {
+                return null;
+            }
+            _barCanvasDevice ??= CanvasDevice.GetSharedDevice();
+            _barGraphicsDevice ??= CanvasComposition.CreateCompositionGraphicsDevice(compositor, _barCanvasDevice);
+            _barSampleSurface ??= _barGraphicsDevice.CreateDrawingSurface(
+                new Windows.Foundation.Size(BarSampleWidth, BarSampleHeight),
+                DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                DirectXAlphaMode.Premultiplied);
+            _barSampleSurfaceBrush = compositor.CreateSurfaceBrush(_barSampleSurface);
+            _barSampleSurfaceBrush.Stretch = CompositionStretch.Fill;
+            _barSampleEffectBrush.SetSourceParameter("sampled", _barSampleSurfaceBrush);
+            _barFrozenSurface ??= _barGraphicsDevice.CreateDrawingSurface(
+                new Windows.Foundation.Size(BarSampleWidth, BarSampleHeight),
+                DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                DirectXAlphaMode.Premultiplied);
+            _barFrozenSurfaceBrush = compositor.CreateSurfaceBrush(_barFrozenSurface);
+            _barFrozenSurfaceBrush.Stretch = CompositionStretch.Fill;
+            _barFrozenEffectBrush.SetSourceParameter("sampled", _barFrozenSurfaceBrush);
+            _barFrozenVisual.Brush = _barFrozenEffectBrush;
+            return _barSampleSurfaceBrush;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void DisposeBarSampler()
+    {
+        _barSampleSurfaceBrush?.Dispose();
+        _barSampleSurfaceBrush = null;
+        _barSampleSurface?.Dispose();
+        _barSampleSurface = null;
+        _barFrozenSurfaceBrush?.Dispose();
+        _barFrozenSurfaceBrush = null;
+        _barFrozenSurface?.Dispose();
+        _barFrozenSurface = null;
+        _barFrozenEffectBrush?.Dispose();
+        _barFrozenEffectBrush = null;
+        _barFrozenVisual = null;
+        _barFrozenClip = null;
+        _barSampleEffectBrush?.Dispose();
+        _barSampleEffectBrush = null;
+        _barBackdropBrush?.Dispose();
+        _barBackdropBrush = null;
+        _barGraphicsDevice?.Dispose();
+        _barGraphicsDevice = null;
+        _barCanvasDevice = null;
+    }
+
+    private void OnVideoFrameArrived(byte[] data, int width, int height)
+    {
+        if (width <= 0 || height <= 0 || data is null)
+        {
+            return;
+        }
+        var need = width * height * 4;
+        lock (_videoFrameGate)
+        {
+            if (_videoWriteA)
+            {
+                if (_videoBufferA is null || _videoBufferA.Length != need)
+                {
+                    _videoBufferA = new byte[need];
+                }
+                System.Buffer.BlockCopy(data, 0, _videoBufferA, 0, Math.Min(need, data.Length));
+                _videoReadyFrame = _videoBufferA;
+                _videoWriteA = false;
+            }
+            else
+            {
+                if (_videoBufferB is null || _videoBufferB.Length != need)
+                {
+                    _videoBufferB = new byte[need];
+                }
+                System.Buffer.BlockCopy(data, 0, _videoBufferB, 0, Math.Min(need, data.Length));
+                _videoReadyFrame = _videoBufferB;
+                _videoWriteA = true;
+            }
+            _videoFrameWidth = width;
+            _videoFrameHeight = height;
+        }
+        if (Interlocked.Exchange(ref _videoDrawPosted, 1) == 0)
+        {
+            DispatcherQueue.TryEnqueue(DrawVideoFrame);
+        }
+    }
+
+    private void OnVideoSizeChanged(int width, int height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_videoSurface is null)
+            {
+                return;
+            }
+            try
+            {
+                _videoSurface.Resize(new Windows.Graphics.SizeInt32(width, height));
+                UpdateVideoLayout();
+            }
+            catch
+            {
+            }
+        });
+    }
+
+    private void ResizeVideoSurfaceToStream()
+    {
+        if (_videoSurface is null || Playback.VideoWidth <= 0 || Playback.VideoHeight <= 0)
+        {
+            return;
+        }
+        try
+        {
+            _videoSurface.Resize(new Windows.Graphics.SizeInt32(Playback.VideoWidth, Playback.VideoHeight));
+            UpdateVideoLayout();
+        }
+        catch
+        {
+        }
+    }
+
+    private void DrawVideoFrame()
+    {
+        Interlocked.Exchange(ref _videoDrawPosted, 0);
+        if (_videoCanvasDevice is null || _videoSurface is null)
+        {
+            return;
+        }
+        lock (_videoFrameGate)
+        {
+            var frame = _videoReadyFrame;
+            var width = _videoFrameWidth;
+            var height = _videoFrameHeight;
+            if (frame is null || width <= 0 || height <= 0)
+            {
+                return;
+            }
+            try
+            {
+                using var bitmap = CanvasBitmap.CreateFromBytes(
+                    _videoCanvasDevice, frame, width, height,
+                    Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized, width * 4);
+                using (var session = CanvasComposition.CreateDrawingSession(_videoSurface))
+                {
+                    session.Clear(Colors.Transparent);
+                    session.DrawImage(bitmap, new Windows.Foundation.Rect(0, 0, width, height));
+                }
+                if (_overlayShown && _barSampleSurface is not null && _barCanvasDevice is not null)
+                {
+                    using var barSession = CanvasComposition.CreateDrawingSession(_barSampleSurface);
+                    barSession.Clear(Colors.Transparent);
+                    barSession.DrawImage(bitmap, new Windows.Foundation.Rect(0, 0, BarSampleWidth, BarSampleHeight));
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void SetupVideoSurface()
+    {
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(VideoHost).Compositor;
+            _videoCanvasDevice = CanvasDevice.GetSharedDevice();
+            _videoGraphicsDevice = CanvasComposition.CreateCompositionGraphicsDevice(compositor, _videoCanvasDevice);
+            _videoSurface = _videoGraphicsDevice.CreateDrawingSurface(
+                new Windows.Foundation.Size(1920, 1080),
+                DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                DirectXAlphaMode.Premultiplied);
+            _videoBrush = compositor.CreateSurfaceBrush(_videoSurface);
+            _videoVisual = compositor.CreateSpriteVisual();
+            _videoVisual.Brush = _videoBrush;
+            ElementCompositionPreview.SetElementChildVisual(VideoHost, _videoVisual);
+        }
+        catch
+        {
+        }
+    }
+
+    private void UpdateVideoLayout()
+    {
+        if (_videoVisual is null)
+        {
+            return;
+        }
+        _videoVisual.Size = new Vector2(
+            (float)VideoHost.ActualWidth,
+            (float)VideoHost.ActualHeight);
+    }
+
+    private void ApplyZoomMode()
+    {
+        var fill = SettingsService.Current.ZoomFill;
+        if (_videoBrush is { } brush)
+        {
+            brush.Stretch = fill ? CompositionStretch.UniformToFill : CompositionStretch.Uniform;
+        }
+        ZoomFitItem.IsChecked = !fill;
+        ZoomFillItem.IsChecked = fill;
+    }
+
+    private void ZoomFitItem_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsService.Current.ZoomFill = false;
+        SettingsService.Save();
+        ApplyZoomMode();
+    }
+
+    private void ZoomFillItem_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsService.Current.ZoomFill = true;
+        SettingsService.Save();
+        ApplyZoomMode();
+    }
+
+    private void DisposeVideoSurface()
+    {
+        _videoBrush?.Dispose();
+        _videoBrush = null;
+        _videoSurface?.Dispose();
+        _videoSurface = null;
+        _videoGraphicsDevice?.Dispose();
+        _videoGraphicsDevice = null;
+        _videoCanvasDevice = null;
+        _videoVisual = null;
+        lock (_videoFrameGate)
+        {
+            _videoReadyFrame = null;
+            _videoBufferA = null;
+            _videoBufferB = null;
+        }
+    }
+
+    public void BeginWindowModeChange()
+    {
+    }
+
+    private void ShowSwitchCover(int gen)
+    {
+        _switchCoverGen = gen;
+        _switchCoverFallbackTimer.Stop();
+        _switchCoverDelayTimer.Stop();
+        StopSwitchCoverAnimation();
+        SwitchCover.Opacity = 1;
+        SwitchCover.Visibility = Visibility.Visible;
+        _switchCoverFallbackTimer.Start();
+    }
+
+    private void FadeOutSwitchCover()
+    {
+        if (SwitchCover.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+        _switchCoverFallbackTimer.Stop();
+        _switchCoverDelayTimer.Stop();
+        StopSwitchCoverAnimation();
+        var animation = new DoubleAnimation
+        {
+            From = SwitchCover.Opacity,
+            To = 0,
+            Duration = new Duration(TimeSpan.FromMilliseconds(260)),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(animation, SwitchCover);
+        Storyboard.SetTargetProperty(animation, "Opacity");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(animation);
+        storyboard.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(_switchCoverStoryboard, storyboard))
+            {
+                SwitchCover.Visibility = Visibility.Collapsed;
+                _switchCoverStoryboard = null;
+            }
+        };
+        _switchCoverStoryboard = storyboard;
+        storyboard.Begin();
+    }
+
+    private void HideSwitchCoverInstant()
+    {
+        _switchCoverFallbackTimer.Stop();
+        _switchCoverDelayTimer.Stop();
+        StopSwitchCoverAnimation();
+        SwitchCover.Opacity = 0;
+        SwitchCover.Visibility = Visibility.Collapsed;
+    }
+
+    private void StopSwitchCoverAnimation()
+    {
+        var storyboard = _switchCoverStoryboard;
+        _switchCoverStoryboard = null;
+        storyboard?.Stop();
     }
 
     private void SyncWindowMode()
@@ -590,25 +1075,6 @@ public sealed partial class PlayerPage : Page
         ToolTipService.SetToolTip(FullscreenButton, windowFullscreen ? L("退出窗口全屏") : L("窗口全屏"));
         BarFullscreenIcon.Glyph = fullscreen ? "\uE73F" : "\uE740";
         ToolTipService.SetToolTip(BarFullscreenButton, fullscreen ? L("退出全屏") : L("全屏"));
-        Playback.StepFrame();
-        _scaleFlushTimer.Stop();
-        _scaleFlushTimer.Start();
-    }
-
-    private void FlushPresentation()
-    {
-        if (Playback.CurrentItem is null)
-        {
-            return;
-        }
-        if (Playback.Session.PlaybackState == MediaPlaybackState.Playing)
-        {
-            Playback.Seek(Playback.Position);
-        }
-        else
-        {
-            Playback.StepFrame();
-        }
     }
 
     private void Root_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -638,7 +1104,7 @@ public sealed partial class PlayerPage : Page
         {
             return;
         }
-        if (!SettingsService.Current.ClickVideoToToggle || Playback.CurrentItem is null)
+        if (!SettingsService.Current.ClickVideoToToggle || !Playback.HasMedia)
         {
             return;
         }
@@ -801,21 +1267,12 @@ public sealed partial class PlayerPage : Page
     private void ResetEmbeddedTracks()
     {
         _embeddedTrackIndex = -1;
-        var item = Playback.CurrentItem;
-        if (item is null)
+        try
         {
-            return;
+            Playback.SelectedSubtitleTrack = -1;
         }
-        var tracks = item.TimedMetadataTracks;
-        for (var i = 0; i < tracks.Count; i++)
+        catch
         {
-            try
-            {
-                tracks.SetPresentationMode((uint)i, TimedMetadataTrackPresentationMode.Disabled);
-            }
-            catch
-            {
-            }
         }
     }
 
@@ -826,21 +1283,24 @@ public sealed partial class PlayerPage : Page
         load.Click += LoadSubtitleItem_Click;
         menu.Items.Add(load);
 
-        var item = Playback.CurrentItem;
-        if (item is not null && item.TimedMetadataTracks.Count > 0)
+        TrackDescription[] tracks = [];
+        try
         {
-            var tracks = item.TimedMetadataTracks;
-            for (var i = 0; i < tracks.Count; i++)
+            tracks = Playback.SubtitleTracks;
+        }
+        catch
+        {
+        }
+        if (tracks.Length > 0)
+        {
+            foreach (var track in tracks)
             {
-                var track = tracks[i];
-                var label = !string.IsNullOrWhiteSpace(track.Label)
-                    ? track.Label
-                    : !string.IsNullOrWhiteSpace(track.Language)
-                        ? track.Language
-                        : LocalizationService.L("内封轨道 {0}", i + 1);
-                var entry = new ToggleMenuFlyoutItem { Text = label, IsChecked = i == _embeddedTrackIndex };
-                var index = i;
-                entry.Click += (_, _) => SetEmbeddedTrack(index == _embeddedTrackIndex ? -1 : index);
+                var label = string.IsNullOrWhiteSpace(track.Name)
+                    ? LocalizationService.L("内封轨道 {0}", track.Id)
+                    : track.Name;
+                var entry = new ToggleMenuFlyoutItem { Text = label, IsChecked = track.Id == _embeddedTrackIndex };
+                var id = track.Id;
+                entry.Click += (_, _) => SetEmbeddedTrack(id == _embeddedTrackIndex ? -1 : id);
                 menu.Items.Add(entry);
             }
         }
@@ -853,70 +1313,19 @@ public sealed partial class PlayerPage : Page
 
     private void SetEmbeddedTrack(int index)
     {
-        var item = Playback.CurrentItem;
-        if (item is null)
-        {
-            return;
-        }
-        var tracks = item.TimedMetadataTracks;
-        if (_embeddedTrackIndex >= 0 && _embeddedTrackIndex < tracks.Count)
-        {
-            var old = tracks[_embeddedTrackIndex];
-            old.CueEntered -= EmbeddedCueEntered;
-            old.CueExited -= EmbeddedCueExited;
-            try
-            {
-                tracks.SetPresentationMode((uint)_embeddedTrackIndex, TimedMetadataTrackPresentationMode.Disabled);
-            }
-            catch
-            {
-            }
-        }
-        _embeddedTrackIndex = -1;
+        _embeddedTrackIndex = index;
         _cues = [];
         SubtitleText.Text = "";
-
-        if (index >= 0 && index < tracks.Count)
+        _renderedCue = null;
+        SubtitleImage.Visibility = Visibility.Collapsed;
+        try
         {
-            try
-            {
-                tracks.SetPresentationMode((uint)index, TimedMetadataTrackPresentationMode.ApplicationPresented);
-            }
-            catch
-            {
-            }
-            var track = tracks[index];
-            track.CueEntered += EmbeddedCueEntered;
-            track.CueExited += EmbeddedCueExited;
-            _embeddedTrackIndex = index;
+            Playback.SelectedSubtitleTrack = index;
+        }
+        catch
+        {
         }
         BuildSubtitleMenu();
-    }
-
-    private void EmbeddedCueEntered(TimedMetadataTrack sender, MediaCueEventArgs args)
-    {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_embeddedTrackIndex < 0)
-            {
-                return;
-            }
-            if (args.Cue is TimedTextCue cue)
-            {
-                SubtitleText.Text = string.Join(Environment.NewLine, cue.Lines.Select(l => l.Text));
-            }
-        });
-    }
-
-    private void EmbeddedCueExited(TimedMetadataTrack sender, MediaCueEventArgs args)
-    {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_embeddedTrackIndex >= 0)
-            {
-                SubtitleText.Text = "";
-            }
-        });
     }
 
     private void RateItem_Click(object sender, RoutedEventArgs e)
@@ -1107,8 +1516,8 @@ public sealed partial class PlayerPage : Page
 
     private async Task RenderPgsAsync(PgsImage image, SubtitleCue cue)
     {
-        var vw = (int)Playback.Session.NaturalVideoWidth;
-        var vh = (int)Playback.Session.NaturalVideoHeight;
+        var vw = Playback.VideoWidth;
+        var vh = Playback.VideoHeight;
         if (vw <= 0 || vh <= 0)
         {
             vw = image.VideoWidth;
@@ -1469,7 +1878,7 @@ public sealed partial class PlayerPage : Page
         _seekDragUnlocked = false;
         _seekPressX = e.GetCurrentPoint(ProgressSlider).Position.X;
         _seekAnchorValue = ProgressSlider.Value;
-        _resumeAfterSeek = Playback.Session.PlaybackState == MediaPlaybackState.Playing;
+        _resumeAfterSeek = Playback.State == MediaPlaybackState.Playing;
         if (_resumeAfterSeek)
         {
             Playback.Pause();
@@ -1531,7 +1940,7 @@ public sealed partial class PlayerPage : Page
                 {
                     png = await ComposeSubtitleAsync(png, subtitleText, pgs) ?? png;
                 }
-                path = await ScreenshotService.SaveAsync(file.Path, png);
+                path = await ScreenshotService.SaveAsync(LibraryService.Instance.DisplayNameOf(file.Path), png);
             }
             ShowToast(path is null ? L("截图失败") : LocalizationService.L("已保存截图：{0}", path));
         }
@@ -1719,9 +2128,14 @@ public sealed partial class PlayerPage : Page
 
     private static string BuildVideoTitle(string path)
     {
-        var name = LibraryService.Instance.DisplayNameOf(path);
+        var library = LibraryService.Instance;
+        var name = library.DisplayNameOf(path);
+        if (!library.IsInFolder(path))
+        {
+            return name;
+        }
         var folder = Path.GetDirectoryName(path);
-        var folderName = folder is null ? "" : LibraryService.Instance.DisplayNameOf(folder);
+        var folderName = folder is null ? "" : library.DisplayNameOf(folder);
         return string.IsNullOrEmpty(folderName) ? name : $"{folderName}-{name}";
     }
 
@@ -1752,7 +2166,7 @@ public sealed partial class PlayerPage : Page
                 FadeTo(TitleHost, 1);
             }
         }
-        if (Playback.CurrentItem is not null)
+        if (Playback.HasMedia)
         {
             RestartHideTimer();
         }
@@ -1786,11 +2200,21 @@ public sealed partial class PlayerPage : Page
 
     private void Root_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        _lastPointerMoveTick = Environment.TickCount64;
+        ShowOverlay();
+    }
+
+    private void Root_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
         ShowOverlay();
     }
 
     private void Root_PointerExited(object sender, PointerRoutedEventArgs e)
     {
+        if (Environment.TickCount64 - _lastPointerMoveTick > PointerExitGraceMs)
+        {
+            return;
+        }
         HideOverlay();
     }
 }

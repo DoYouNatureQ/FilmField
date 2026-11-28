@@ -12,9 +12,9 @@
 FilmField는 현대적인 로컬 동영상 플레이어로, 영상 컬렉션을 아름다운 개인 영화 라이브러리로 바꾸는 것을 목표로 합니다.
 직관적인 영화 포스터 월에서 영상을 탐색하고, 로컬 미디어 파일을 손쉽게 관리하며, 부드러운 재생 경험을 누려보세요. 모든 것을 한곳에서.
 
-인터페이스는 Windows 11 기본 미디어 플레이어의 Fluent 디자인을 재현하여 가볍고 빠르며 네이티브 느낌을 줍니다. WinUI 3와 FFmpeg 기반으로 만들어졌으며, Windows 10(1809) 이상을 지원합니다.
+인터페이스는 Windows 11 기본 미디어 플레이어의 Fluent 디자인을 재현하여 가볍고 빠르며 네이티브 느낌을 줍니다. WinUI 3와 LibVLC 기반으로 만들어졌으며, Windows 10(1809) 이상을 지원합니다.
 
-재생 엔진은 [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX)로 구동되며, 시스템 Media Foundation 하드웨어 디코딩을 통해 주요 포맷의 영상과 오디오를 낮은 자원 사용량으로 재생합니다.
+재생 엔진은 [LibVLC](https://www.videolan.org/vlc/libvlc.html)(VLC 엔진)로 구동되며, 자체 프레임 렌더링으로 즉각적인 화면 크기 조절과 부드러운 재생을 구현합니다. 폭넓은 영상·오디오 포맷을 지원합니다.
 
 ## 스크린샷
 
@@ -37,7 +37,7 @@ FilmField는 현대적인 로컬 동영상 플레이어로, 영상 컬렉션을 
 소개할 만한 기능들:
 
 - Fluent Design 인터페이스, Windows 11 미디어 플레이어 스타일 재현
-- FFmpeg 엔진 + 시스템 하드웨어 디코딩, 폭넓은 영상·오디오 포맷 지원
+- LibVLC 재생 엔진 + 자체 렌더링, 폭넓은 영상·오디오 포맷 지원
 - 미디어 라이브러리 관리: 폴더 스캔, 포스터 그리드, 드래그 앤 드롭 정리, 다중 라이브러리 분류
 - 온라인 포스터 검색(IMDb / TVmaze / Bangumi), 시즌별 포스터 및 로컬 이미지 교체 지원
 - 자막 지원: SRT / ASS / SSA / VTT / PGS(Blu-ray 그래픽 자막), 외부 자막 자동 매칭 및 기억
@@ -72,9 +72,11 @@ FilmField는 현대적인 로컬 동영상 플레이어로, 영상 컬렉션을 
 
 ## 감사의 말
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, 재생 엔진
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, 디코딩 코어
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, FFmpeg와 Windows 미디어 파이프라인의 브리지
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, 시크바 미리보기와 스크린샷을 위한 정밀 프레임 추출
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, WinUI 3 앱 프레임워크
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, 자체 프레임 렌더링
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — UI 글꼴
 - 포스터 데이터: [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

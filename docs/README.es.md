@@ -12,9 +12,9 @@ Tu cine personal.
 FilmField es un reproductor de vídeo local moderno que convierte tu colección de vídeos en una hermosa biblioteca de cine privada.
 Explora tus vídeos a través de un intuitivo muro de pósters de cine, administra fácilmente tus archivos multimedia locales y disfruta de una reproducción fluida. Todo en un solo lugar.
 
-La interfaz recrea el diseño Fluent del reproductor multimedia de Windows 11: ligera, rápida y con sensación nativa. Está construido sobre WinUI 3 y FFmpeg, y es compatible con Windows 10 (1809) y versiones posteriores.
+La interfaz recrea el diseño Fluent del reproductor multimedia de Windows 11: ligera, rápida y con sensación nativa. Está construido sobre WinUI 3 y LibVLC, y es compatible con Windows 10 (1809) y versiones posteriores.
 
-El motor de reproducción funciona con [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX), mediante la decodificación por hardware del sistema a través de Media Foundation, reproduciendo vídeo y audio de formatos habituales con un consumo bajo de recursos.
+El motor de reproducción funciona con [LibVLC](https://www.videolan.org/vlc/libvlc.html) (el motor de VLC), con renderizado propio de fotogramas para un escalado instantáneo y una reproducción fluida, cubriendo una gama amplísima de formatos de vídeo y audio.
 
 ## Capturas de pantalla
 
@@ -37,7 +37,7 @@ El motor de reproducción funciona con [FFmpegInteropX](https://github.com/ffmpe
 Algunas funciones que vale la pena mencionar:
 
 - Interfaz Fluent Design, recreando el estilo del reproductor multimedia de Windows 11
-- Motor FFmpeg + decodificación por hardware del sistema, amplia cobertura de formatos de vídeo y audio
+- Motor de reproducción LibVLC + renderizado propio, amplia cobertura de formatos de vídeo y audio
 - Gestión de la biblioteca multimedia: escaneo de carpetas, cuadrículas de pósters, organización por arrastrar y soltar, múltiples bibliotecas
 - Búsqueda de pósters en línea (IMDb / TVmaze / Bangumi), pósters por temporada de series y reemplazo con imágenes locales
 - Soporte de subtítulos: SRT / ASS / SSA / VTT / PGS (subtítulos gráficos de Blu-ray), coincidencia automática y memorización de subtítulos externos
@@ -72,9 +72,11 @@ Si encuentras un error o tienes alguna idea de mejora, abre un Issue; los Pull R
 
 ## Agradecimientos
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, motor de reproducción
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, núcleo de decodificación
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, puente entre FFmpeg y la canalización multimedia de Windows
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, extracción precisa de fotogramas para la vista previa de la barra de progreso y las capturas de pantalla
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, framework de aplicaciones WinUI 3
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, renderizado propio de fotogramas
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — tipografía de la interfaz
 - Datos de pósters de [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

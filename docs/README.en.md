@@ -12,9 +12,9 @@ Your personal cinema.
 FilmField is a modern local video player that turns your video collection into a beautiful private movie library.
 Browse your videos through an intuitive movie poster wall, manage your local media files with ease, and enjoy smooth playback. Everything in one place.
 
-The interface recreates the Fluent design of the Windows 11 built-in media player — lightweight, fast, and native-feeling. It is built on WinUI 3 with FFmpeg, and supports Windows 10 (1809) and above.
+The interface recreates the Fluent design of the Windows 11 built-in media player — lightweight, fast, and native-feeling. It is built on WinUI 3 with LibVLC, and supports Windows 10 (1809) and above.
 
-The playback engine is powered by [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX), using system Media Foundation hardware decoding to play mainstream video and audio formats with low resource usage.
+The playback engine is powered by [LibVLC](https://www.videolan.org/vlc/libvlc.html) (the VLC engine), with self-drawn frame rendering for instant picture scaling and smooth playback, covering an extremely broad range of video and audio formats.
 
 ## Screenshots
 
@@ -37,7 +37,7 @@ The playback engine is powered by [FFmpegInteropX](https://github.com/ffmpeginte
 Some features worth mentioning:
 
 - Fluent Design interface, recreating the Windows 11 media player style
-- FFmpeg engine + system hardware decoding, with broad video and audio format coverage
+- LibVLC playback engine + self-drawn rendering, with broad video and audio format coverage
 - Media library management: folder scanning, poster grids, drag-and-drop organizing, multiple libraries
 - Online poster lookup (IMDb / TVmaze / Bangumi), with season posters and local image replacement
 - Subtitle support: SRT / ASS / SSA / VTT / PGS (Blu-ray graphic subtitles), automatic external subtitle matching and memory
@@ -72,9 +72,11 @@ If you find a bug or have any improvement ideas, feel free to open an Issue — 
 
 ## Acknowledgements
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, playback engine
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, decoding core
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, bridging FFmpeg and the Windows media pipeline
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, precise frame extraction for seekbar previews and screenshots
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, WinUI 3 app framework
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, self-drawn frame rendering
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/en/design/) — UI font
 - Poster data from [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

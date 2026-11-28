@@ -12,9 +12,9 @@ Votre cinéma personnel.
 FilmField est un lecteur vidéo local moderne qui transforme votre collection de vidéos en une magnifique vidéothèque personnelle.
 Parcourez vos vidéos via un mur d'affiches de films intuitif, gérez facilement vos fichiers multimédias locaux et profitez d'une lecture fluide. Tout en un seul endroit.
 
-L'interface recrée le design Fluent du lecteur multimédia intégré de Windows 11 — légère, rapide, avec un rendu natif. Elle est construite sur WinUI 3 et FFmpeg, et prend en charge Windows 10 (1809) et versions ultérieures.
+L'interface recrée le design Fluent du lecteur multimédia intégré de Windows 11 — légère, rapide, avec un rendu natif. Elle est construite sur WinUI 3 et LibVLC, et prend en charge Windows 10 (1809) et versions ultérieures.
 
-Le moteur de lecture est propulsé par [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) et utilise le décodage matériel du système via Media Foundation pour lire les vidéos et l'audio des formats courants avec une faible consommation de ressources.
+Le moteur de lecture est propulsé par [LibVLC](https://www.videolan.org/vlc/libvlc.html) (le moteur de VLC), avec un rendu des images auto-dessiné pour un redimensionnement instantané et une lecture fluide, couvrant une gamme extrêmement large de formats vidéo et audio.
 
 ## Captures d'écran
 
@@ -37,7 +37,7 @@ Le moteur de lecture est propulsé par [FFmpegInteropX](https://github.com/ffmpe
 Quelques fonctionnalités qui méritent d'être mentionnées :
 
 - Interface en Fluent Design, recréant le style du lecteur multimédia de Windows 11
-- Moteur FFmpeg + décodage matériel du système, large couverture des formats vidéo et audio
+- Moteur de lecture LibVLC + rendu auto-dessiné, large couverture des formats vidéo et audio
 - Gestion de la médiathèque : analyse de dossiers, grilles d'affiches, organisation par glisser-déposer, plusieurs bibliothèques
 - Recherche d'affiches en ligne (IMDb / TVmaze / Bangumi), affiches par saison de séries et remplacement par des images locales
 - Prise en charge des sous-titres : SRT / ASS / SSA / VTT / PGS (sous-titres graphiques Blu-ray), correspondance automatique et mémorisation des sous-titres externes
@@ -72,9 +72,11 @@ Si vous trouvez un bug ou avez une idée d'amélioration, ouvrez une Issue ; les
 
 ## Remerciements
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, moteur de lecture
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, cœur de décodage
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, passerelle entre FFmpeg et le pipeline multimédia de Windows
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, extraction précise d'images pour les aperçus de la barre de progression et les captures d'écran
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, framework applicatif WinUI 3
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, rendu des images auto-dessiné
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — police de l'interface
 - Données d'affiches provenant de [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

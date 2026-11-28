@@ -1,4 +1,5 @@
 using System.Text;
+using FilmField.Services;
 using Microsoft.UI.Xaml;
 
 namespace FilmField;
@@ -18,8 +19,19 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _mainWindow = new MainWindow();
+        _mainWindow = new MainWindow(GetLaunchVideos());
+        UpdateChecker.StartBackgroundCheck();
         _mainWindow.Activate();
+    }
+
+    private static string[] GetLaunchVideos()
+    {
+        return Environment.GetCommandLineArgs()
+            .Skip(1)
+            .Where(a => File.Exists(a) &&
+                MediaTypes.VideoExtensions.Contains(Path.GetExtension(a).ToLowerInvariant()))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)

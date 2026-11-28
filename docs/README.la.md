@@ -12,9 +12,9 @@ Cinematographum tuum privatum.
 FilmField est lector pellicularum localis hodiernus, qui collectionem tuam pellicularum in bibliothecam cinematographicam pulchram privata convertit.
 Pelliculas per parietem posterorum cinematographicorum intuitivos perlustra, tabellas mediorum localium facile cura, lusionemque lenem fruito. Omnia in uno loco.
 
-Interfacies formam "Fluent" lusoris mediorum Windows 11 imitatur — levis, celer, sensu nativo. Super WinUI 3 cum FFmpeg aedificatur, Windows 10 (1809) et posteriorem sustinens.
+Interfacies formam "Fluent" lusoris mediorum Windows 11 imitatur — levis, celer, sensu nativo. Super WinUI 3 cum LibVLC aedificatur, Windows 10 (1809) et posteriorem sustinens.
 
-Motor lusionis ab [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) agitur, per "Media Foundation" systematis duro decodificans, pelliculas et sonos formae vulgaris parvo usu opum reproducens.
+Motor lusionis ab [LibVLC](https://www.videolan.org/vlc/libvlc.html) (engine VLC) agitur, per renditionem frammorum propriam scalationem statim et lusionem lenem praebens, latissimas formas pellicularum sonorumque tegens.
 
 ## Imagines
 
@@ -37,7 +37,7 @@ Motor lusionis ab [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInter
 Nonnullae functiones memorabiles:
 
 - Interfacies "Fluent Design", formam lusoris mediorum Windows 11 imitans
-- Motor FFmpeg + dura decodificatio systematis, multas formas pellicularum sonorumque tegens
+- Motor lusionis LibVLC + reditio frammorum propria, multas formas pellicularum sonorumque tegens
 - Administratio bibliothecae mediorum: nomenclatura laorum, reticula posterorum, ordinatio trahendo, plures bibliothecae
 - Quaestio posterorum in interrete (IMDb / TVmaze / Bangumi), posteri temporum serierum et substitutio imaginum localium
 - Subtitula sustentata: SRT / ASS / SSA / VTT / PGS (subtitula graphica Blu-ray), convenientia externorum subtitulorum automata et memoria
@@ -72,9 +72,11 @@ Si errorem invenis vel meliorationem proponis, per Issues nuntia — Pull Reques
 
 ## Gratiae
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, motor lusionis
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, cor decodificationis
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, pons inter FFmpeg et viam mediorum Windows
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, extractio frammorum accurata ad preview basis progressus et screenshots
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, compages programmatum WinUI 3
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, reditio frammorum propria
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — littera interfaciei
 - Data posterorum ex [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

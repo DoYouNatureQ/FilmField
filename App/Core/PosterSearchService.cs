@@ -62,7 +62,7 @@ public static class PosterSearchService
         {
             Timeout = TimeSpan.FromSeconds(12)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("FilmField/0.10 (local video player)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("FilmField/0.2 (local video player)");
         return client;
     }
 

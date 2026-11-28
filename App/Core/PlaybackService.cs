@@ -1,7 +1,8 @@
-using FFmpegInteropX;
-using Windows.Media.Core;
+using System.Runtime.InteropServices;
+using System.Text;
+using LibVLCSharp.Shared;
+using LibVLCSharp.Shared.Structures;
 using Windows.Media.Playback;
-using Windows.Storage;
 
 namespace FilmField.Services;
 
@@ -9,147 +10,204 @@ public sealed class PlaybackService : IDisposable
 {
     public static PlaybackService Instance { get; } = new();
 
-    public static readonly string[] VideoExtensions =
-    [
-        ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v",
-        ".flv", ".ts", ".mpg", ".mpeg", ".3gp"
-    ];
+    private LibVLC? _libvlc;
+    private LibVLCSharp.Shared.MediaPlayer? _player;
+    private double _pendingVolume = 1.0;
+    private bool _pendingMuted;
+    private double _pendingRate = 1.0;
 
-    public MediaPlayer Player { get; }
+    private bool _openedNotified;
+    private bool _playRequested;
+    private string? _currentPath;
+    private byte[]? _frameBytes;
+    private IntPtr _framePtr;
+    private int _frameWidth;
+    private int _frameHeight;
 
     public event Action<MediaPlaybackState>? StateChanged;
     public event Action? MediaOpened;
     public event Action? MediaEnded;
     public event Action<string>? MediaFailed;
-
-    private FFmpegMediaSource? _ffmpegSource;
-    private MediaPlaybackItem? _currentItem;
-    private bool _playRequested;
-    private int _resumePlayAttempts;
+    public event Action<byte[], int, int>? VideoFrameArrived;
+    public event Action<int, int>? VideoSizeChanged;
 
     private PlaybackService()
     {
-        Player = new MediaPlayer
-        {
-            AudioCategory = MediaPlayerAudioCategory.Media,
-            IsLoopingEnabled = false
-        };
-
-        Player.PlaybackSession.PlaybackStateChanged += (_, _) =>
-        {
-            var state = Player.PlaybackSession.PlaybackState;
-            if (state == MediaPlaybackState.Playing)
-            {
-                _playRequested = true;
-            }
-            else if (state == MediaPlaybackState.Paused && _playRequested && _resumePlayAttempts < 2)
-            {
-                _resumePlayAttempts++;
-                Player.Play();
-            }
-            StateChanged?.Invoke(state);
-        };
-        Player.MediaOpened += (_, _) =>
-        {
-            _resumePlayAttempts = 0;
-            if (_playRequested)
-            {
-                Player.Play();
-            }
-            MediaOpened?.Invoke();
-        };
-        Player.MediaEnded += (_, _) => MediaEnded?.Invoke();
-        Player.MediaFailed += (_, e) => MediaFailed?.Invoke(e.ErrorMessage);
     }
 
-    public MediaPlaybackSession Session => Player.PlaybackSession;
+    private void EnsureEngine()
+    {
+        if (_player is not null)
+        {
+            return;
+        }
+        var nativeDir = Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64");
+        Core.Initialize(nativeDir);
+        var pluginDir = Path.Combine(nativeDir, "plugins");
+        _libvlc = new LibVLC(
+            $"--plugin-path={pluginDir}",
+            "--no-video-title-show",
+            "--no-sub-autodetect-file",
+            "--avcodec-hw=none");
+        _player = new LibVLCSharp.Shared.MediaPlayer(_libvlc);
 
-    public MediaPlaybackItem? CurrentItem => _currentItem;
+        _player.Playing += (_, _) =>
+        {
+            if (!_openedNotified)
+            {
+                _openedNotified = true;
+                MediaOpened?.Invoke();
+            }
+            StateChanged?.Invoke(MediaPlaybackState.Playing);
+        };
+        _player.Paused += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Paused);
+        _player.Stopped += (_, _) => StateChanged?.Invoke(MediaPlaybackState.None);
+        _player.Opening += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Opening);
+        _player.Buffering += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Buffering);
+        _player.EndReached += (_, _) => MediaEnded?.Invoke();
+        _player.EncounteredError += (_, _) => MediaFailed?.Invoke("播放失败");
 
-    public TimeSpan Position => Session.Position;
-    public TimeSpan Duration => Session.NaturalDuration;
+        _player.SetVideoFormatCallbacks(VideoFormatCb, VideoCleanupCb);
+        _player.SetVideoCallbacks(VideoLockCb, VideoUnlockCb, VideoDisplayCb);
+
+        _player.Volume = (int)Math.Clamp(Math.Round(_pendingVolume * 100), 0, 200);
+        _player.Mute = _pendingMuted;
+        _player.SetRate((float)Math.Clamp(_pendingRate, 0.25, 3.0));
+    }
+
+    public string? CurrentPath => _currentPath;
+
+    public bool HasMedia => _currentPath is not null;
+
+    public MediaPlaybackState State => _player is null
+        ? MediaPlaybackState.None
+        : _player.State switch
+        {
+            VLCState.Playing => MediaPlaybackState.Playing,
+            VLCState.Paused => MediaPlaybackState.Paused,
+            VLCState.Opening => MediaPlaybackState.Opening,
+            VLCState.Buffering => MediaPlaybackState.Buffering,
+            _ => MediaPlaybackState.None
+        };
+
+    public int VideoWidth => _frameWidth;
+    public int VideoHeight => _frameHeight;
+
+    public TimeSpan Position
+    {
+        get => _player is null ? TimeSpan.Zero : TimeSpan.FromMilliseconds(_player.Time);
+        set
+        {
+            if (_player is not null)
+            {
+                _player.Time = (long)Math.Clamp(value.TotalMilliseconds, 0, Duration.TotalMilliseconds);
+            }
+        }
+    }
+
+    public TimeSpan Duration => _player is null
+        ? TimeSpan.Zero
+        : TimeSpan.FromMilliseconds(Math.Max(0, _player.Length));
 
     public double Volume
     {
-        get => Player.Volume;
-        set => Player.Volume = Math.Clamp(value, 0.0, 1.0);
+        get => _player is null ? _pendingVolume : _player.Volume / 100.0;
+        set
+        {
+            _pendingVolume = value;
+            if (_player is not null)
+            {
+                _player.Volume = (int)Math.Clamp(Math.Round(value * 100), 0, 200);
+            }
+        }
     }
 
     public bool IsMuted
     {
-        get => Player.IsMuted;
-        set => Player.IsMuted = value;
+        get => _player is null ? _pendingMuted : _player.Mute;
+        set
+        {
+            _pendingMuted = value;
+            if (_player is not null)
+            {
+                _player.Mute = value;
+            }
+        }
     }
 
     public double Rate
     {
-        get => Session.PlaybackRate;
-        set => Session.PlaybackRate = Math.Clamp(value, 0.25, 3.0);
-    }
-
-    public async Task<MediaPlaybackItem?> CreatePlaybackItemAsync(StorageFile file)
-    {
-        if (SettingsService.Current.UseFfmpeg)
+        get => _player is null ? _pendingRate : _player.Rate;
+        set
         {
-            try
+            _pendingRate = value;
+            if (_player is not null)
             {
-                var stream = await file.OpenAsync(FileAccessMode.Read);
-                var config = new MediaSourceConfig();
-                config.Video.VideoDecoderMode = VideoDecoderMode.Automatic;
-                _ffmpegSource = await FFmpegMediaSource.CreateFromStreamAsync(stream, config);
-                return _ffmpegSource.CreateMediaPlaybackItem();
+                _player.SetRate((float)Math.Clamp(value, 0.25, 3.0));
             }
-            catch
-            {
-                _ffmpegSource = null;
-            }
-        }
-        try
-        {
-            var source = MediaSource.CreateFromStorageFile(file);
-            return new MediaPlaybackItem(source);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    public void Load(MediaPlaybackItem item)
-    {
-        _currentItem = item;
-        Player.Source = item;
-    }
-
-    public void StepFrame()
-    {
-        if (CurrentItem is null || Session.PlaybackState != MediaPlaybackState.Paused)
-        {
-            return;
-        }
-        try
-        {
-            Player.StepForwardOneFrame();
-        }
-        catch
-        {
         }
     }
 
     public bool IsPlaying => _playRequested;
 
+    public void Open(string path)
+    {
+        EnsureEngine();
+        _openedNotified = false;
+        _currentPath = path;
+        using var media = new Media(_libvlc!, path, FromType.FromPath);
+        _player!.Media = media;
+        _player.Play();
+        _playRequested = true;
+    }
+
+    public void Stop()
+    {
+        _playRequested = false;
+        _currentPath = null;
+        if (_player is not null)
+        {
+            _player.Stop();
+        }
+    }
+
     public void Play()
     {
         _playRequested = true;
-        _resumePlayAttempts = 0;
-        Player.Play();
+        if (_player is null)
+        {
+            return;
+        }
+        try
+        {
+            if (_player.State == VLCState.Paused)
+            {
+                _player.SetPause(false);
+            }
+            else if (!_player.IsPlaying)
+            {
+                _player.Play();
+            }
+        }
+        catch
+        {
+        }
     }
 
     public void Pause()
     {
         _playRequested = false;
-        _resumePlayAttempts = 0;
-        Player.Pause();
+        if (_player is null)
+        {
+            return;
+        }
+        try
+        {
+            _player.SetPause(true);
+        }
+        catch
+        {
+        }
     }
 
     public void Toggle()
@@ -166,21 +224,104 @@ public sealed class PlaybackService : IDisposable
 
     public void Seek(TimeSpan target)
     {
+        if (_player is null)
+        {
+            return;
+        }
         if (target < TimeSpan.Zero)
         {
             target = TimeSpan.Zero;
         }
-        if (Duration > TimeSpan.Zero && target > Duration)
+        var duration = Duration;
+        if (duration > TimeSpan.Zero && target > duration)
         {
-            target = Duration;
+            target = duration;
         }
-        Session.Position = target;
+        _player.Time = (long)target.TotalMilliseconds;
     }
 
-    public void Skip(double seconds)
+    public void Skip(double seconds) => Seek(Position + TimeSpan.FromSeconds(seconds));
+
+    public void StepFrame()
     {
-        Seek(Position + TimeSpan.FromSeconds(seconds));
+        if (HasMedia && _player is not null && _player.State == VLCState.Paused)
+        {
+            _player.NextFrame();
+        }
     }
 
-    public void Dispose() => Player.Dispose();
+    public TrackDescription[] SubtitleTracks => _player?.SpuDescription ?? [];
+
+    public int SelectedSubtitleTrack
+    {
+        get => _player?.Spu ?? -1;
+        set => _player?.SetSpu(value);
+    }
+
+    private uint VideoFormatCb(
+        ref IntPtr opaque, IntPtr chroma, ref uint width, ref uint height, ref uint pitches, ref uint lines)
+    {
+        var fourcc = Encoding.ASCII.GetBytes("RV32");
+        Marshal.Copy(fourcc, 0, chroma, 4);
+        var pitch = width * 4;
+        pitches = pitch;
+        lines = height;
+
+        _frameWidth = (int)width;
+        _frameHeight = (int)height;
+        _frameBytes = new byte[pitch * height];
+        if (_framePtr != IntPtr.Zero)
+        {
+            Marshal.FreeHGlobal(_framePtr);
+        }
+        _framePtr = Marshal.AllocHGlobal((int)(pitch * height));
+        VideoSizeChanged?.Invoke(_frameWidth, _frameHeight);
+        return 1;
+    }
+
+    private void VideoCleanupCb(ref IntPtr opaque)
+    {
+        if (_framePtr != IntPtr.Zero)
+        {
+            Marshal.FreeHGlobal(_framePtr);
+            _framePtr = IntPtr.Zero;
+        }
+    }
+
+    private IntPtr VideoLockCb(IntPtr opaque, IntPtr planes)
+    {
+        Marshal.WriteIntPtr(planes, _framePtr);
+        return IntPtr.Zero;
+    }
+
+    private void VideoUnlockCb(IntPtr opaque, IntPtr picture, IntPtr planes)
+    {
+    }
+
+    private void VideoDisplayCb(IntPtr opaque, IntPtr picture)
+    {
+        if (_framePtr == IntPtr.Zero || _frameBytes is null)
+        {
+            return;
+        }
+        Marshal.Copy(_framePtr, _frameBytes, 0, _frameBytes.Length);
+        VideoFrameArrived?.Invoke(_frameBytes, _frameWidth, _frameHeight);
+    }
+
+    public void Dispose()
+    {
+        if (_player is null)
+        {
+            return;
+        }
+        _player.SetVideoCallbacks(VideoLockCb, null, null);
+        _player.Stop();
+        _player.Dispose();
+        _libvlc!.Dispose();
+        if (_framePtr != IntPtr.Zero)
+        {
+            Marshal.FreeHGlobal(_framePtr);
+            _framePtr = IntPtr.Zero;
+        }
+    }
 }

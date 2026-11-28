@@ -12,9 +12,9 @@
 FilmField 是一款現代化的本機影片播放器，旨在將你的影片收藏變成一個精美的私人電影庫。
 透過直觀的電影海報牆瀏覽影片，輕鬆管理本機媒體檔案，並享受流暢的播放體驗。一切盡在一處。
 
-介面復刻 Windows 11 內建媒體播放器的 Fluent 設計風格，輕量、快速、原生觀感。它基於 WinUI 3 與 FFmpeg 構建，支援 Windows 10（1809）及以上版本。
+介面復刻 Windows 11 內建媒體播放器的 Fluent 設計風格，輕量、快速、原生觀感。它基於 WinUI 3 與 LibVLC 構建，支援 Windows 10（1809）及以上版本。
 
-播放核心由 [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) 驅動，經由系統 Media Foundation 硬體解碼，低佔用播放主流格式的影片與音訊。
+播放核心由 [LibVLC](https://www.videolan.org/vlc/libvlc.html)（VLC 引擎）驅動，經由自繪幀渲染實現即時的畫面縮放與流暢播放，覆蓋極廣的影片與音訊格式。
 
 ## 截圖
 
@@ -37,7 +37,7 @@ FilmField 是一款現代化的本機影片播放器，旨在將你的影片收�
 一些值得一提的功能：
 
 - Fluent Design 介面，復刻 Windows 11 媒體播放器風格
-- FFmpeg 核心 + 系統硬解，廣泛涵蓋影片與音訊格式
+- LibVLC 播放核心 + 自繪渲染，廣泛涵蓋影片與音訊格式
 - 媒體庫管理：資料夾掃描、封面/海報網格、拖曳整理、多庫分類
 - 網路擷取海報（IMDb / TVmaze / Bangumi），支援影集分季海報與本機圖片替換
 - 字幕支援：SRT / ASS / SSA / VTT / PGS（藍光圖形字幕），外部字幕自動匹配與記憶
@@ -72,9 +72,11 @@ FilmField 是一款現代化的本機影片播放器，旨在將你的影片收�
 
 ## 銘謝
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+，播放核心
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+，解碼核心
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0，FFmpeg 與 Windows 媒體管線的橋接
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0，進度條預覽與截圖的精確取幀
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT，WinUI 3 應用程式框架
+- [Win2D](https://github.com/microsoft/Win2D) — MIT，自繪畫面渲染
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — 介面字型
 - 海報資料來自 [IMDb](https://www.imdb.com)、[TVmaze](https://www.tvmaze.com)、[Bangumi](https://bgm.tv)
 

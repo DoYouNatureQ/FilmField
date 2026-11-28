@@ -12,9 +12,9 @@ Il tuo cinema personale.
 FilmField è un lettore video locale moderno che trasforma la tua collezione di video in una splendida biblioteca cinematografica privata.
 Sfoglia i tuoi video attraverso un intuitivo muro di poster di film, gestisci facilmente i tuoi file multimediali locali e goditi una riproduzione fluida. Tutto in un unico posto.
 
-L'interfaccia ricrea il design Fluent del lettore multimediale di Windows 11: leggera, veloce, dall'aspetto nativo. È costruito su WinUI 3 e FFmpeg e supporta Windows 10 (1809) e versioni successive.
+L'interfaccia ricrea il design Fluent del lettore multimediale di Windows 11: leggera, veloce, dall'aspetto nativo. È costruito su WinUI 3 e LibVLC e supporta Windows 10 (1809) e versioni successive.
 
-Il motore di riproduzione è basato su [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) e, tramite la decodifica hardware del sistema con Media Foundation, riproduce video e audio dei formati più diffusi con un consumo minimo di risorse.
+Il motore di riproduzione è basato su [LibVLC](https://www.videolan.org/vlc/libvlc.html) (il motore di VLC), con rendering dei fotogrammi autonomo per un ridimensionamento istantaneo e una riproduzione fluida, coprendo una gamma amplissima di formati video e audio.
 
 ## Screenshot
 
@@ -37,7 +37,7 @@ Il motore di riproduzione è basato su [FFmpegInteropX](https://github.com/ffmpe
 Alcune funzionalità che vale la pena menzionare:
 
 - Interfaccia in Fluent Design, che ricrea lo stile del lettore multimediale di Windows 11
-- Motore FFmpeg + decodifica hardware di sistema, ampia copertura di formati video e audio
+- Motore di riproduzione LibVLC + rendering autonomo, ampia copertura di formati video e audio
 - Gestione della libreria multimediale: scansione delle cartelle, griglie di poster, organizzazione tramite trascinamento, più librerie
 - Ricerca poster online (IMDb / TVmaze / Bangumi), poster per stagione delle serie e sostituzione con immagini locali
 - Supporto dei sottotitoli: SRT / ASS / SSA / VTT / PGS (sottotitoli grafici Blu-ray), abbinamento e memorizzazione automatici dei sottotitoli esterni
@@ -72,9 +72,11 @@ Se trovi un bug o hai un'idea di miglioramento, apri una Issue; anche i Pull Req
 
 ## Ringraziamenti
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, motore di riproduzione
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, motore di decodifica
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, ponte tra FFmpeg e la pipeline multimediale di Windows
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, estrazione precisa dei fotogrammi per le anteprime della barra di avanzamento e gli screenshot
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, framework applicativo WinUI 3
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, rendering autonomo dei fotogrammi
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — carattere dell'interfaccia
 - Dati dei poster da [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

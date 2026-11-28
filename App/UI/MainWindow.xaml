@@ -51,6 +51,9 @@
         Drop="Nav_Drop"
         ItemInvoked="Nav_ItemInvoked"
         SelectionChanged="Nav_SelectionChanged">
+      <NavigationView.Resources>
+        <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+      </NavigationView.Resources>
       <NavigationView.MenuItems>
         <NavigationViewItem Tag="player" Content="播放">
           <NavigationViewItem.Icon>
@@ -95,6 +98,7 @@
         Grid.Row="1"
         Width="6"
         HorizontalAlignment="Left"
+        Visibility="Collapsed"
         DragMove="PaneThumb_DragMove"
         DragEnd="PaneThumb_DragEnd">
       <local:PaneThumbBorder.Template>

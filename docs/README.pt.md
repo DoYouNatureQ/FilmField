@@ -12,9 +12,9 @@ Seu cinema pessoal.
 FilmField é um reprodutor de vídeo local moderno que transforma sua coleção de vídeos em uma bela biblioteca de cinema particular.
 Navegue pelos seus vídeos por meio de um intuitivo mural de pôsteres de cinema, gerencie facilmente seus arquivos de mídia locais e desfrute de uma reprodução fluida. Tudo em um só lugar.
 
-A interface recria o design Fluent do reprodutor de mídia nativo do Windows 11: leve, rápido e com aparência nativa. É construído sobre WinUI 3 e FFmpeg e é compatível com o Windows 10 (1809) e versões mais recentes.
+A interface recria o design Fluent do reprodutor de mídia nativo do Windows 11: leve, rápido e com aparência nativa. É construído sobre WinUI 3 e LibVLC e é compatível com o Windows 10 (1809) e versões mais recentes.
 
-O motor de reprodução é movido pelo [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX), com decodificação por hardware do sistema por meio do Media Foundation, reproduzindo vídeo e áudio dos formatos mais comuns com baixo consumo de recursos.
+O motor de reprodução é movido pelo [LibVLC](https://www.videolan.org/vlc/libvlc.html) (motor do VLC), com renderização própria de fotogramas para dimensionamento instantâneo e reprodução fluida, cobrindo uma gama amplíssima de formatos de vídeo e áudio.
 
 ## Capturas de tela
 
@@ -37,7 +37,7 @@ O motor de reprodução é movido pelo [FFmpegInteropX](https://github.com/ffmpe
 Alguns recursos que valem destaque:
 
 - Interface em Fluent Design, recriando o estilo do reprodutor de mídia do Windows 11
-- Motor FFmpeg + decodificação por hardware do sistema, ampla cobertura de formatos de vídeo e áudio
+- Motor de reprodução LibVLC + renderização própria, ampla cobertura de formatos de vídeo e áudio
 - Gerenciamento da biblioteca de mídia: varredura de pastas, grades de pôsteres, organização por arrastar e soltar, múltiplas bibliotecas
 - Busca online de pôsteres (IMDb / TVmaze / Bangumi), pôsteres por temporada de séries e substituição por imagens locais
 - Suporte a legendas: SRT / ASS / SSA / VTT / PGS (legendas gráficas de Blu-ray), correspondência e memorização automáticas de legendas externas
@@ -72,9 +72,11 @@ Se encontrar um bug ou tiver alguma ideia de melhoria, abra uma Issue; Pull Requ
 
 ## Agradecimentos
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, motor de reprodução
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, núcleo de decodificação
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, ponte entre o FFmpeg e o pipeline de mídia do Windows
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, extração precisa de fotogramas para a pré-visualização da barra de progresso e capturas de tela
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, framework de aplicativos WinUI 3
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, renderização própria de fotogramas
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — fonte da interface
 - Dados de pôsteres de [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

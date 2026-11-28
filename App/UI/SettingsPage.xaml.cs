@@ -1,4 +1,3 @@
-using System.Reflection;
 using FilmField.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,9 +23,9 @@ public sealed partial class SettingsPage : Page
     {
         _syncing = true;
         StartupToggle.IsOn = StartupService.IsEnabled();
+        UpdateToggle.IsOn = SettingsService.Current.CheckForUpdates;
         ThemeCombo.SelectedIndex = Math.Clamp(SettingsService.Current.ThemeMode, 0, 2);
         LanguageCombo.SelectedIndex = Math.Clamp(SettingsService.Current.LanguageMode, 0, 13);
-        DecoderCombo.SelectedIndex = SettingsService.Current.UseFfmpeg ? 0 : 1;
         ResumeToggle.IsOn = SettingsService.Current.ResumeEnabled;
         ClickVideoToggle.IsOn = SettingsService.Current.ClickVideoToToggle;
         PausePanelToggle.IsOn = SettingsService.Current.PauseOnPanelSwitch;
@@ -40,6 +39,43 @@ public sealed partial class SettingsPage : Page
         SyncScanOptions();
         _syncing = false;
         UpdateCacheSize();
+        ApplyUpdateState();
+        UpdateChecker.Changed += OnUpdateCheckChanged;
+        UpdateChecker.StartBackgroundCheck(0, bypassThrottle: true);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        UpdateChecker.Changed -= OnUpdateCheckChanged;
+    }
+
+    private void UpdateToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+        SettingsService.Current.CheckForUpdates = UpdateToggle.IsOn;
+        SettingsService.Save();
+    }
+
+    private void OnUpdateCheckChanged()
+    {
+        ApplyUpdateState();
+    }
+
+    private void ApplyUpdateState()
+    {
+        bool hasUpdate = UpdateChecker.HasUpdate;
+        UpdateDot.Visibility = hasUpdate ? Visibility.Visible : Visibility.Collapsed;
+
+        bool checkedOnce = SettingsService.Current.LastUpdateCheckAt is not null;
+        ReleasesLinkText.Text = L(hasUpdate || !checkedOnce ? "获取最新版本" : "已是最新版本");
+    }
+
+    private void ReleasesLink_Click(object sender, RoutedEventArgs e)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/DoYouNatureQ/FilmField/releases") { UseShellExecute = true });
     }
 
     private void StartupToggle_Toggled(object sender, RoutedEventArgs e)
@@ -85,16 +121,6 @@ public sealed partial class SettingsPage : Page
             return;
         }
         ThemeService.SetMode(ThemeCombo.SelectedIndex);
-    }
-
-    private void DecoderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncing)
-        {
-            return;
-        }
-        SettingsService.Current.UseFfmpeg = DecoderCombo.SelectedIndex == 0;
-        SettingsService.Save();
     }
 
     private void ResumeToggle_Toggled(object sender, RoutedEventArgs e)
@@ -263,8 +289,7 @@ public sealed partial class SettingsPage : Page
 
     private void UpdateCacheSize()
     {
-        var version = Assembly.GetExecutingAssembly().GetName().Version;
-        AppVersionText.Text = $"FilmField {version?.Major ?? 0}.{version?.Minor ?? 0}.{version?.Build ?? 0}";
+        AppVersionText.Text = $"FilmField {AppInfo.Version}";
         var bytes = PreviewService.CacheSize() + LibraryService.ThumbnailCacheSize();
         CacheSizeText.Text = bytes > 0 ? LocalizationService.L("当前占用 {0} MB", (bytes / (1024.0 * 1024.0)).ToString("0.#")) : L("暂无缓存");
     }

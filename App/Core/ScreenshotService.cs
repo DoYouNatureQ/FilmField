@@ -44,12 +44,12 @@ public static class ScreenshotService
         }
     }
 
-    public static async Task<string?> SaveAsync(string videoPath, byte[] png)
+    public static async Task<string?> SaveAsync(string displayName, byte[] png)
     {
         try
         {
             Directory.CreateDirectory(TargetDir);
-            var path = BuildPath(videoPath);
+            var path = BuildPath(displayName);
             await File.WriteAllBytesAsync(path, png);
             return path;
         }
@@ -69,9 +69,9 @@ public static class ScreenshotService
         return bytes;
     }
 
-    private static string BuildPath(string videoPath)
+    private static string BuildPath(string displayName)
     {
-        var name = Path.GetFileNameWithoutExtension(videoPath);
+        var name = string.Join("_", displayName.Split(Path.GetInvalidFileNameChars()));
         var stamp = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss");
         var path = Path.Combine(TargetDir, $"{name} {stamp}.png");
         for (var i = 2; File.Exists(path); i++)

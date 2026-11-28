@@ -12,9 +12,9 @@ Dein privates Kino.
 FilmField ist ein moderner lokaler Video-Player, der deine Videosammlung in eine schöne private Filmbibliothek verwandelt.
 Durchstöbere deine Videos über eine intuitive Filmposter-Galerie, verwalte deine lokalen Mediendateien mühelos und genieße eine flüssige Wiedergabe. Alles an einem Ort.
 
-Die Oberfläche bildet das Fluent-Design des in Windows 11 integrierten Media-Players nach – leicht, schnell und mit nativem Gefühl. Es basiert auf WinUI 3 und FFmpeg und unterstützt Windows 10 (1809) und höher.
+Die Oberfläche bildet das Fluent-Design des in Windows 11 integrierten Media-Players nach – leicht, schnell und mit nativem Gefühl. Es basiert auf WinUI 3 und LibVLC und unterstützt Windows 10 (1809) und höher.
 
-Die Wiedergabe-Engine wird von [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) angetrieben und nutzt die Hardware-Dekodierung des Systems über Media Foundation, um Videos und Audio gängiger Formate mit geringer Ressourcenlast wiederzugeben.
+Die Wiedergabe-Engine wird von [LibVLC](https://www.videolan.org/vlc/libvlc.html) (der VLC-Engine) angetrieben; durch selbstgezeichnetes Frame-Rendering skaliert das Bild sofort und läuft flüssig – mit extrem breiter Unterstützung von Video- und Audioformaten.
 
 ## Screenshots
 
@@ -37,7 +37,7 @@ Die Wiedergabe-Engine wird von [FFmpegInteropX](https://github.com/ffmpeginterop
 Einige Funktionen, die es wert sind, erwähnt zu werden:
 
 - Fluent-Design-Oberfläche im Stil des Windows 11 Media-Players
-- FFmpeg-Engine + Hardware-Dekodierung des Systems, breite Abdeckung von Video- und Audioformaten
+- LibVLC-Wiedergabe-Engine + selbstgezeichnetes Rendering, breite Abdeckung von Video- und Audioformaten
 - Mediathek-Verwaltung: Ordnerscan, Poster-Raster, Organisation per Drag & Drop, mehrere Bibliotheken
 - Online-Postersuche (IMDb / TVmaze / Bangumi), Staffel-Poster von Serien und Ersatz durch lokale Bilder
 - Untertitelunterstützung: SRT / ASS / SSA / VTT / PGS (Blu-ray-Grafikuntertitel), automatische Zuordnung und Merken externer Untertitel
@@ -72,9 +72,11 @@ Wenn du einen Bug findest oder eine Verbesserungsidee hast, erstelle ein Issue �
 
 ## Danksagungen
 
+- [LibVLC / LibVLCSharp](https://www.videolan.org/vlc/libvlc.html) — LGPL-2.1+, Wiedergabe-Engine
 - [FFmpeg](https://ffmpeg.org) — LGPL-2.1+, Dekodierungskern
-- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, Brücke zwischen FFmpeg und der Windows-Medienpipeline
+- [FFmpegInteropX](https://github.com/ffmpeginteropx/FFmpegInteropX) — Apache-2.0, präzises Frame-Extrahieren für Fortschrittsvorschau und Screenshots
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT, WinUI-3-App-Framework
+- [Win2D](https://github.com/microsoft/Win2D) — MIT, selbstgezeichnetes Frame-Rendering
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — UI-Schriftart
 - Poster-Daten von [IMDb](https://www.imdb.com), [TVmaze](https://www.tvmaze.com), [Bangumi](https://bgm.tv)
 

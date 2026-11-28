@@ -497,7 +497,7 @@ public sealed class LibraryService
         Save(_store);
     }
 
-    public bool Delete(VideoLibrary library)
+    public async Task<bool> DeleteAsync(VideoLibrary library)
     {
         if (ReferenceEquals(library, Home) || !_store.Libraries.Remove(library))
         {
@@ -510,6 +510,14 @@ public sealed class LibraryService
             CurrentFolder = null;
         }
         Save(_store);
+        var paths = new List<string>(library.Files.Count + library.Folders.Count + library.History.Count);
+        paths.AddRange(library.Files);
+        paths.AddRange(library.Folders);
+        paths.AddRange(library.History.Keys);
+        var descendants = await Task.Run(() =>
+            library.Folders.SelectMany(DescendantsOf).ToList());
+        paths.AddRange(descendants);
+        Purge(paths);
         return true;
     }
 
@@ -552,6 +560,8 @@ public sealed class LibraryService
                 Active.FolderItems.Remove(key);
             }
             Save(_store);
+            var paths = await Task.Run(() => DescendantsOf(folder));
+            Purge(paths);
         }
         await ScanAsync();
     }
@@ -589,6 +599,7 @@ public sealed class LibraryService
         if (Active.Files.RemoveAll(f => f.Equals(path, StringComparison.OrdinalIgnoreCase)) > 0)
         {
             Save(_store);
+            await Task.Run(() => Purge([path]));
         }
         await ScanAsync();
     }
@@ -801,6 +812,20 @@ public sealed class LibraryService
     public bool IsFolderMember(string folder, string path) =>
         FolderMembers(Active, FullPath(folder) ?? folder).Contains(path, StringComparer.OrdinalIgnoreCase);
 
+    public bool IsInFolder(string path)
+    {
+        var full = FullPath(path);
+        if (full is null)
+        {
+            return false;
+        }
+        bool Belongs(VideoLibrary library) =>
+            library.Folders.Any(f => f.Equals(full, StringComparison.OrdinalIgnoreCase) || IsUnder(full, f)) ||
+            library.FolderItems.Values.Any(items => items.Contains(full, StringComparer.OrdinalIgnoreCase)) ||
+            library.Collections.Any(c => c.Files.Contains(full, StringComparer.OrdinalIgnoreCase));
+        return _store.Libraries.Any(Belongs);
+    }
+
     private static List<string> FolderMembers(VideoLibrary library, string folder, bool create = false)
     {
         foreach (var pair in library.FolderItems)
@@ -881,18 +906,14 @@ public sealed class LibraryService
         Daily = new Dictionary<string, int>(library.Daily, StringComparer.Ordinal)
     };
 
-    public async Task<bool> DeleteEntryAsync(LibraryEntry entry)
+    public async Task RemoveEntryAsync(LibraryEntry entry)
     {
         if (entry.IsFolder)
         {
             await RemoveFolderAsync(entry.Path);
-            return true;
+            return;
         }
         var path = entry.Path;
-        if (!await Task.Run(() => ShellDelete.Run(path)) && File.Exists(path))
-        {
-            return false;
-        }
         foreach (var library in _store.Libraries)
         {
             library.Files.RemoveAll(f => f.Equals(path, StringComparison.OrdinalIgnoreCase));
@@ -907,15 +928,9 @@ public sealed class LibraryService
             }
             library.History.Remove(path);
         }
-        SettingsService.Current.ResumePositions.Remove(path);
-        SettingsService.Save();
-        _store.Names.Remove(path);
-        _store.Posters.Remove(path);
-        _store.PosterMisses.RemoveAll(p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
-        DeletePosterCache(path);
         Save(_store);
+        Purge([path]);
         _view.Remove(entry);
-        return true;
     }
 
     public async Task TransferAsync(LibraryEntry entry, VideoLibrary target, bool move)
@@ -998,6 +1013,88 @@ public sealed class LibraryService
         }
     }
 
+    private bool IsReferenced(string path)
+    {
+        foreach (var library in _store.Libraries)
+        {
+            if (library.Files.Contains(path, StringComparer.OrdinalIgnoreCase) ||
+                library.Hidden.Contains(path, StringComparer.OrdinalIgnoreCase) ||
+                library.Folders.Any(f => f.Equals(path, StringComparison.OrdinalIgnoreCase) || IsUnder(path, f)) ||
+                library.FolderItems.Keys.Any(k => k.Equals(path, StringComparison.OrdinalIgnoreCase)) ||
+                library.FolderItems.Values.Any(items => items.Contains(path, StringComparer.OrdinalIgnoreCase)) ||
+                library.Collections.Any(c => c.Files.Contains(path, StringComparer.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<string> DescendantsOf(string folder)
+    {
+        var paths = new List<string> { folder };
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true
+            };
+            paths.AddRange(Directory.EnumerateFiles(folder, "*", options));
+        }
+        catch
+        {
+        }
+        return paths;
+    }
+
+    private void Purge(IEnumerable<string> paths)
+    {
+        var targets = paths
+            .Where(p => !string.IsNullOrEmpty(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(p => !IsReferenced(p))
+            .ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+        var changed = false;
+        var posters = new List<string>();
+        foreach (var library in _store.Libraries)
+        {
+            foreach (var path in targets)
+            {
+                changed |= library.History.Remove(path);
+            }
+        }
+        foreach (var path in targets)
+        {
+            changed |= SettingsService.Current.ResumePositions.Remove(path);
+            changed |= SettingsService.Current.ExternalSubtitles.Remove(path);
+            changed |= _store.Names.Remove(path);
+            if (_store.Posters.Remove(path, out var poster))
+            {
+                posters.Add(poster);
+                changed = true;
+            }
+            if (_store.PosterMisses.RemoveAll(p => p.Equals(path, StringComparison.OrdinalIgnoreCase)) > 0)
+            {
+                changed = true;
+            }
+            DeletePosterCache(path);
+        }
+        if (changed)
+        {
+            Save(_store);
+            SettingsService.Save();
+        }
+        foreach (var poster in posters)
+        {
+            ReleasePosterFile(poster);
+        }
+    }
+
     private static List<LibraryEntry> BuildOverview(
         IReadOnlyList<VideoLibrary> libraries,
         Dictionary<string, double> resume,
@@ -1066,7 +1163,7 @@ public sealed class LibraryService
             {
                 foreach (var path in Directory.EnumerateFiles(folder, "*", options))
                 {
-                    if (!PlaybackService.VideoExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()) ||
+                    if (!MediaTypes.VideoExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()) ||
                         hidden.Contains(path) ||
                         !seen.Add(path))
                     {
@@ -1169,7 +1266,7 @@ public sealed class LibraryService
             }
             foreach (var path in Directory.EnumerateFiles(folder, "*", options))
             {
-                if (PlaybackService.VideoExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()) &&
+                if (MediaTypes.VideoExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()) &&
                     !hidden.Contains(path) &&
                     !organized.Contains(path) &&
                     seen.Add(path))
@@ -1432,7 +1529,7 @@ public sealed class LibraryService
             };
             foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", options))
             {
-                if (PlaybackService.VideoExtensions.Contains(file.Extension.ToLowerInvariant()))
+                if (MediaTypes.VideoExtensions.Contains(file.Extension.ToLowerInvariant()))
                 {
                     return file.FullName;
                 }
@@ -1638,7 +1735,7 @@ public sealed class LibraryService
 
     private static async Task<IRandomAccessStream?> OpenSourceAsync(StorageFile file)
     {
-        if (PlaybackService.VideoExtensions.Contains(file.FileType.ToLowerInvariant()))
+        if (MediaTypes.VideoExtensions.Contains(file.FileType.ToLowerInvariant()))
         {
             return await file.GetThumbnailAsync(ThumbnailMode.VideosView, 720);
         }

@@ -6,21 +6,17 @@
   <Grid
       x:Name="Root"
       Background="#000000"
-      PointerMoved="Root_PointerMoved"
-      PointerExited="Root_PointerExited"
       DoubleTapped="Root_DoubleTapped">
 
     <Border x:Name="PageBackdrop" Background="{ThemeResource AppBackgroundBrush}" />
 
-    <MediaPlayerElement
-        x:Name="PlayerElement"
-        AreTransportControlsEnabled="False"
-        Stretch="Uniform" />
+    <Grid x:Name="VideoHost" Background="Black" />
 
     <Border
         x:Name="SwitchCover"
         Background="#000000"
         IsHitTestVisible="False"
+        Opacity="0"
         Visibility="Collapsed" />
 
     <TextBlock
@@ -264,6 +260,15 @@
                   </MenuFlyout>
                 </Button.Flyout>
                 <TextBlock x:Name="RateText" Text="1.0×" FontSize="16" FontFamily="{StaticResource AppUiFontBold}" FontWeight="Bold" />
+              </Button>
+              <Button x:Name="ZoomButton" Style="{StaticResource TransportButton}" ToolTipService.ToolTip="{x:Bind L('缩放模式')}">
+                <Button.Flyout>
+                  <MenuFlyout x:Name="ZoomMenu">
+                    <ToggleMenuFlyoutItem x:Name="ZoomFitItem" Text="{x:Bind L('适应窗口')}" Click="ZoomFitItem_Click" />
+                    <ToggleMenuFlyoutItem x:Name="ZoomFillItem" Text="{x:Bind L('填充铺满')}" Click="ZoomFillItem_Click" />
+                  </MenuFlyout>
+                </Button.Flyout>
+                <FontIcon FontSize="16" Glyph="&#xE799;" />
               </Button>
               <Button x:Name="SubtitleButton" Style="{StaticResource TransportButton}" ToolTipService.ToolTip="{x:Bind L('字幕')}">
                 <Button.Flyout>

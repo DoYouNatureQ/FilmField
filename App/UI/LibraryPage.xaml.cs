@@ -371,7 +371,7 @@ public sealed partial class LibraryPage : Page
         {
             SuggestedStartLocation = PickerLocationId.VideosLibrary
         };
-        foreach (var extension in PlaybackService.VideoExtensions)
+        foreach (var extension in MediaTypes.VideoExtensions)
         {
             picker.FileTypeFilter.Add(extension);
         }
@@ -779,7 +779,7 @@ public sealed partial class LibraryPage : Page
             {
                 flyout.Items.Add(MenuAction(L("从文件夹移除"), "\uE8CB", () => _ = RemoveFromFolderAsync(entry)));
             }
-            flyout.Items.Add(MenuAction(L("删除"), "\uE74D", () => _ = DeleteAsync(entry)));
+            flyout.Items.Add(MenuAction(L("移除"), "\uE74D", () => _ = DeleteAsync(entry)));
         }
 
         ShowFlyout(flyout, container, args);
@@ -1410,7 +1410,7 @@ public sealed partial class LibraryPage : Page
         });
         panel.Children.Add(new TextBlock
         {
-            Text = L("文件将移入回收站。"),
+            Text = L("仅从软件中移除，不会删除源文件。"),
             FontSize = 12,
             Opacity = 0.55
         });
@@ -1419,9 +1419,9 @@ public sealed partial class LibraryPage : Page
         {
             XamlRoot = XamlRoot,
             RequestedTheme = ThemeService.Current,
-            Title = L("删除视频"),
+            Title = L("移除视频"),
             Content = panel,
-            PrimaryButtonText = L("删除"),
+            PrimaryButtonText = L("移除"),
             CloseButtonText = L("取消"),
             DefaultButton = ContentDialogButton.Close
         };
@@ -1431,30 +1431,14 @@ public sealed partial class LibraryPage : Page
             return;
         }
         Focus(FocusState.Pointer);
-        if (await LibraryService.Instance.DeleteEntryAsync(entry))
+        await LibraryService.Instance.RemoveEntryAsync(entry);
+        _entries.Remove(entry);
+        if (LibraryService.Instance.IsOverview)
         {
-            _entries.Remove(entry);
-            if (LibraryService.Instance.IsOverview)
-            {
-                _videoTotal--;
-            }
-            UpdateState();
-            UpdatePager();
-            return;
+            _videoTotal--;
         }
-        await new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            RequestedTheme = ThemeService.Current,
-            Title = L("无法删除"),
-            Content = new TextBlock
-            {
-                Text = L("文件可能正在被使用，或当前账户没有权限。"),
-                TextWrapping = TextWrapping.Wrap
-            },
-            CloseButtonText = L("知道了")
-        }.ShowAsync();
-        Focus(FocusState.Pointer);
+        UpdateState();
+        UpdatePager();
     }
 
     private async Task RemoveSourceAsync(LibraryEntry entry)

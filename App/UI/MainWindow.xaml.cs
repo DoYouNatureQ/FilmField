@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
 
     private bool _isFullscreen;
     private bool _isWindowFullscreen;
+    private bool _windowFsRestoreMaximized;
     private bool _fullscreenBusy;
     private bool _restoreMaximized;
     private SizeInt32 _windowedSize;
@@ -55,16 +56,41 @@ public sealed partial class MainWindow : Window
     private const int BorderColorAttribute = 34;
     private const int BorderColorNone = unchecked((int)0xFFFFFFFE);
     private const int BorderColorDefault = unchecked((int)0xFFFFFFFF);
+    private const int GwlStyle = -16;
+    private const long WsCaption = 0x00C00000;
+    private const long WsThickframe = 0x00040000;
+    private const int SwRestore = 9;
+    private static readonly IntPtr HwndTopmost = new(-1);
+    private static readonly IntPtr HwndNotopmost = new(-2);
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+    private const uint SwpShowWindow = 0x0040;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoSize = 0x0001;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern long GetWindowLongPtr(IntPtr handle, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern long SetWindowLongPtr(IntPtr handle, int index, long value);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr handle, int command);
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _sizeSaveTimer;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _scanTimer;
+    private string? _pendingLaunchPath;
     private VirtualKey _scanKey;
     private bool _scanning;
     private double _scanOriginRate;
 
-    public MainWindow()
+    public MainWindow(IReadOnlyList<string>? launchVideos = null)
     {
         InitializeComponent();
         Instance = this;
+        _pendingLaunchPath = launchVideos?.FirstOrDefault(File.Exists);
 
         Title = "FilmField";
         ExtendsContentIntoTitleBar = true;
@@ -93,7 +119,14 @@ public sealed partial class MainWindow : Window
             Nav.SelectedItem = Nav.MenuItems[0];
             SetWindowCorner(WindowNative.GetWindowHandle(this), RoundCorners);
             _paneToggle = FindDescendant<Button>(Nav, "TogglePaneButton");
+            AttachPaneThumb();
             ApplyPaneToggleWidth();
+            if (_pendingLaunchPath is not null)
+            {
+                var path = _pendingLaunchPath;
+                _pendingLaunchPath = null;
+                _ = PlayFromLibraryAsync(path);
+            }
         };
 
         Nav.OpenPaneLength = SettingsService.Current.PaneWidth;
@@ -115,14 +148,10 @@ public sealed partial class MainWindow : Window
         Nav.SizeChanged += (_, _) =>
         {
             Nav.OpenPaneLength = ClampPane(Nav.OpenPaneLength);
-            UpdatePaneThumb();
-        };
-        Nav.PaneClosing += (_, _) =>
-        {
-            PaneThumb.Margin = new Thickness(Nav.CompactPaneLength - 3, 0, 0, 0);
             ApplyPaneToggleWidth();
         };
-        Nav.PaneOpening += (_, _) => UpdatePaneThumb();
+        Nav.PaneClosing += (_, _) => ApplyPaneToggleWidth();
+        Nav.PaneOpening += (_, _) => ApplyPaneToggleWidth();
 
         AppWindow.Changed += OnAppWindowChanged;
         Closed += (_, _) => SaveWindowState();
@@ -292,10 +321,24 @@ public sealed partial class MainWindow : Window
         return Math.Clamp(width, MinPaneWidth, max);
     }
 
-    private void UpdatePaneThumb()
+    private void AttachPaneThumb()
     {
-        PaneThumb.Margin = new Thickness(Nav.OpenPaneLength - 3, 0, 0, 0);
-        ApplyPaneToggleWidth();
+        if (FindDescendant<Grid>(Nav, "PaneContentGrid") is not { } paneGrid)
+        {
+            return;
+        }
+        if (PaneThumb.Parent is Panel oldParent)
+        {
+            oldParent.Children.Remove(PaneThumb);
+        }
+        Grid.SetRow(PaneThumb, 0);
+        Grid.SetRowSpan(PaneThumb, 7);
+        PaneThumb.HorizontalAlignment = HorizontalAlignment.Right;
+        PaneThumb.VerticalAlignment = VerticalAlignment.Stretch;
+        PaneThumb.Width = 6;
+        PaneThumb.Margin = new Thickness(0);
+        PaneThumb.Visibility = Visibility.Visible;
+        paneGrid.Children.Add(PaneThumb);
     }
 
     private void ApplyPaneToggleWidth()
@@ -330,7 +373,6 @@ public sealed partial class MainWindow : Window
     private void PaneThumb_DragMove(object? sender, PointerRoutedEventArgs e)
     {
         Nav.OpenPaneLength = ClampPane(e.GetCurrentPoint(Nav).Position.X);
-        UpdatePaneThumb();
     }
 
     private void PaneThumb_DragEnd(object? sender, PointerRoutedEventArgs e)
@@ -383,7 +425,7 @@ public sealed partial class MainWindow : Window
     {
         var flyout = new MenuFlyout();
         flyout.Items.Add(MenuAction(LocalizationService.L("重命名"), "\uE8AC", () => _ = RenameLibraryAsync(item, library)));
-        flyout.Items.Add(MenuAction(LocalizationService.L("删除"), "\uE74D", () => _ = DeleteLibraryAsync(item, library)));
+        flyout.Items.Add(MenuAction(LocalizationService.L("移除"), "\uE74D", () => _ = DeleteLibraryAsync(item, library)));
         return flyout;
     }
 
@@ -435,13 +477,13 @@ public sealed partial class MainWindow : Window
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(new TextBlock
         {
-            Text = LocalizationService.L("删除「{0}」？", library.Name),
+            Text = LocalizationService.L("移除「{0}」？", library.Name),
             FontSize = 14,
             TextWrapping = TextWrapping.Wrap
         });
         panel.Children.Add(new TextBlock
         {
-            Text = LocalizationService.L("只删除这个库与其中的观看记录，磁盘上的视频文件不会被删除。"),
+            Text = LocalizationService.L("仅移除这个库与其中的观看记录，不会删除磁盘上的视频文件。"),
             FontSize = 12,
             Opacity = 0.55,
             TextWrapping = TextWrapping.Wrap
@@ -451,9 +493,9 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = RootGrid.XamlRoot,
             RequestedTheme = ThemeService.Current,
-            Title = LocalizationService.L("删除库"),
+            Title = LocalizationService.L("移除库"),
             Content = panel,
-            PrimaryButtonText = LocalizationService.L("删除"),
+            PrimaryButtonText = LocalizationService.L("移除"),
             CloseButtonText = LocalizationService.L("取消"),
             DefaultButton = ContentDialogButton.Close
         };
@@ -465,7 +507,7 @@ public sealed partial class MainWindow : Window
         RootGrid.Focus(FocusState.Pointer);
 
         var wasSelected = ReferenceEquals(Nav.SelectedItem, item);
-        if (!LibraryService.Instance.Delete(library))
+        if (!await LibraryService.Instance.DeleteAsync(library))
         {
             return;
         }
@@ -644,6 +686,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        (ContentFrame.Content as PlayerPage)?.BeginWindowModeChange();
         _fullscreenBusy = true;
         var handle = WindowNative.GetWindowHandle(this);
         try
@@ -676,6 +719,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        (ContentFrame.Content as PlayerPage)?.BeginWindowModeChange();
         _fullscreenBusy = true;
         try
         {
@@ -683,10 +727,17 @@ public sealed partial class MainWindow : Window
             {
                 ExitFullscreen();
                 _isWindowFullscreen = true;
+                EnterWindowFullscreen();
+            }
+            else if (_isWindowFullscreen)
+            {
+                _isWindowFullscreen = false;
+                ExitWindowFullscreen();
             }
             else
             {
-                _isWindowFullscreen = !_isWindowFullscreen;
+                _isWindowFullscreen = true;
+                EnterWindowFullscreen();
             }
             FinishWindowModeChange();
         }
@@ -694,6 +745,28 @@ public sealed partial class MainWindow : Window
         {
             _fullscreenBusy = false;
         }
+    }
+
+    private void EnterWindowFullscreen()
+    {
+        _windowFsRestoreMaximized = IsWindowMaximized;
+        if (!_windowFsRestoreMaximized)
+        {
+            return;
+        }
+        GetOverlappedPresenter()?.Restore();
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        AppWindow.MoveAndResize(new RectInt32(work.X, work.Y, work.Width, work.Height));
+    }
+
+    private void ExitWindowFullscreen()
+    {
+        if (!_windowFsRestoreMaximized)
+        {
+            return;
+        }
+        _windowFsRestoreMaximized = false;
+        GetOverlappedPresenter()?.Maximize();
     }
 
     private OverlappedPresenter? GetOverlappedPresenter()
@@ -710,18 +783,25 @@ public sealed partial class MainWindow : Window
         _restoreMaximized = IsWindowMaximized;
         _windowedSize = AppWindow.Size;
         _windowedPosition = AppWindow.Position;
-        if (_restoreMaximized && GetOverlappedPresenter() is { } presenter)
-        {
-            presenter.Restore();
-        }
         _isFullscreen = true;
-        AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        var handle = WindowNative.GetWindowHandle(this);
+        if (_restoreMaximized)
+        {
+            ShowWindow(handle, SwRestore);
+        }
+        SetBorderlessStyle(handle, true);
+        var full = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).OuterBounds;
+        SetWindowPos(handle, HwndTopmost, full.X, full.Y, full.Width, full.Height,
+            SwpNoActivate | SwpFrameChanged | SwpShowWindow);
     }
 
     private void ExitFullscreen()
     {
         _isFullscreen = false;
-        AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+        var handle = WindowNative.GetWindowHandle(this);
+        SetBorderlessStyle(handle, false);
+        SetWindowPos(handle, HwndNotopmost, 0, 0, 0, 0,
+            SwpNoMove | SwpNoSize | SwpNoActivate | SwpFrameChanged);
         if (_restoreMaximized)
         {
             GetOverlappedPresenter()?.Maximize();
@@ -731,6 +811,18 @@ public sealed partial class MainWindow : Window
             AppWindow.MoveAndResize(new RectInt32(
                 _windowedPosition.X, _windowedPosition.Y,
                 _windowedSize.Width, _windowedSize.Height));
+        }
+    }
+
+    private void SetBorderlessStyle(IntPtr handle, bool borderless)
+    {
+        var style = GetWindowLongPtr(handle, GwlStyle);
+        var target = borderless
+            ? style & ~(WsCaption | WsThickframe)
+            : style | WsCaption | WsThickframe;
+        if (target != style)
+        {
+            SetWindowLongPtr(handle, GwlStyle, target);
         }
     }
 
@@ -764,22 +856,22 @@ public sealed partial class MainWindow : Window
     private void ApplyWindowChrome()
     {
         var immersive = IsImmersive;
+        var fullscreen = _isFullscreen;
         AppTitleBar.Visibility = immersive ? Visibility.Collapsed : Visibility.Visible;
         TitleRow.Height = immersive ? new GridLength(0) : new GridLength(40);
         Nav.IsPaneVisible = !immersive;
-        PaneThumb.Visibility = immersive ? Visibility.Collapsed : Visibility.Visible;
         if (VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(ContentFrame)) is Grid contentGrid)
         {
-            contentGrid.CornerRadius = immersive
+            contentGrid.CornerRadius = fullscreen
                 ? new CornerRadius(0)
                 : new CornerRadius(8, 0, 0, 0);
         }
         SetWindowCorner(
             WindowNative.GetWindowHandle(this),
-            immersive ? DontRoundCorners : RoundCorners);
+            fullscreen ? DontRoundCorners : RoundCorners);
         SetWindowBorderColor(
             WindowNative.GetWindowHandle(this),
-            immersive ? BorderColorNone : BorderColorDefault);
+            fullscreen ? BorderColorNone : BorderColorDefault);
         ApplyBackdrop();
     }
 
@@ -893,7 +985,7 @@ public sealed partial class MainWindow : Window
     private void BeginScan()
     {
         var playback = PlaybackService.Instance;
-        if (_scanKey == default || playback.Session.PlaybackState != MediaPlaybackState.Playing)
+        if (_scanKey == default || playback.State != MediaPlaybackState.Playing)
         {
             return;
         }
@@ -1042,7 +1134,7 @@ public sealed partial class MainWindow : Window
 
         var items = await e.DataView.GetStorageItemsAsync();
         var files = items.OfType<StorageFile>()
-            .Where(f => PlaybackService.VideoExtensions.Contains(Path.GetExtension(f.Name).ToLowerInvariant()))
+            .Where(f => MediaTypes.VideoExtensions.Contains(Path.GetExtension(f.Name).ToLowerInvariant()))
             .ToList();
         var subtitleFiles = items.OfType<StorageFile>()
             .Where(f => SubtitleService.SubtitleExtensions.Contains(Path.GetExtension(f.Name).ToLowerInvariant()))

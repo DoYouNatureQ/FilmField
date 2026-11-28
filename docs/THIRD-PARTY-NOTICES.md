@@ -1,6 +1,6 @@
 # FilmField 版权与致谢声明
 
-发布日期：2026-11-26
+发布日期：2026-11-28
 
 ## FilmField 本体
 
@@ -21,6 +21,23 @@ FilmField 是一款纯本地视频播放器：不内置、不提供、不指向�
 - 源代码：FFmpeg 为自由软件，任何人可依 LGPL-2.1 在 https://ffmpeg.org/download.html
   获取源代码。本应用以动态链接方式使用，未对 FFmpeg 做任何修改。
 
+### LibVLC / libVLC（含其内置 FFmpeg）
+
+- 版权：Copyright (c) VideoLAN 及其贡献者
+- 许可：LGPL-2.1-or-later
+- 主页：https://www.videolan.org/vlc/libvlc.html
+- 许可文本：https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+- 说明：本应用通过 VideoLAN.LibVLC.Windows 随包分发 libvlc/win-x64 运行时，
+  其中包含 libVLC 自行构建的 FFmpeg 等多媒体组件；以动态链接方式使用，
+  未对其做任何修改。
+
+### LibVLCSharp
+
+- 版权：Copyright (c) VideoLAN 及 MFConsult
+- 许可：LGPL-2.1-or-later
+- 仓库：https://code.videolan.org/videolan/LibVLCSharp
+- 许可文本：https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+
 ### FFmpegInteropX
 
 - 版权：Copyright (c) FFmpegInteropX contributors（fork 自 Microsoft/FFmpegInterop）
@@ -33,6 +50,12 @@ FilmField 是一款纯本地视频播放器：不内置、不提供、不指向�
 - 版权：Copyright (c) Microsoft Corporation
 - 许可：MIT License
 - 仓库：https://github.com/microsoft/WindowsAppSDK
+
+### Microsoft.Graphics.Win2D
+
+- 版权：Copyright (c) Microsoft Corporation
+- 许可：MIT License
+- 仓库：https://github.com/microsoft/Win2D
 
 ### HarmonyOS Sans SC 字体（Medium / Bold / Regular）
 
