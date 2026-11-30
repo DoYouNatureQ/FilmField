@@ -390,7 +390,14 @@ public sealed partial class HistoryPage : Page
     {
         if (e.ClickedItem is HistoryEntry entry && MainWindow.Instance is { } window)
         {
-            _ = window.PlayFromLibraryAsync(entry.Path);
+            if (SettingsService.Current.ClickOpensDetail)
+            {
+                window.OpenVideoDetail(entry.Path);
+            }
+            else
+            {
+                _ = window.PlayFromLibraryAsync(entry.Path);
+            }
         }
     }
 }

@@ -36,6 +36,8 @@ public sealed partial class SettingsPage : Page
         ScreenshotDirBox.Text = ScreenshotService.TargetDir;
         ScreenshotSubtitleToggle.IsOn = SettingsService.Current.ScreenshotSubtitle;
         AutoPosterToggle.IsOn = SettingsService.Current.AutoPosterFetch;
+        TmdbKeyBox.Text = SettingsService.Current.TmdbApiKey;
+        ClickDetailToggle.IsOn = SettingsService.Current.ClickOpensDetail;
         SyncScanOptions();
         _syncing = false;
         UpdateCacheSize();
@@ -219,6 +221,16 @@ public sealed partial class SettingsPage : Page
         SettingsService.Save();
     }
 
+    private void ClickDetailToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+        SettingsService.Current.ClickOpensDetail = ClickDetailToggle.IsOn;
+        SettingsService.Save();
+    }
+
     private void AutoPosterToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (_syncing)
@@ -226,6 +238,16 @@ public sealed partial class SettingsPage : Page
             return;
         }
         SettingsService.Current.AutoPosterFetch = AutoPosterToggle.IsOn;
+        SettingsService.Save();
+    }
+
+    private void TmdbKeyBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+        SettingsService.Current.TmdbApiKey = TmdbKeyBox.Text.Trim();
         SettingsService.Save();
     }
 

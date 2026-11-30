@@ -225,7 +225,7 @@ internal static class LocalizationDe
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField ist ein rein lokaler Player, der keine Videoinhalte mitliefert, anbietet oder verweist; die Wiedergabe stammt ausschließlich aus lokalen Dateien des Nutzers, deren Urheberrechte bei den jeweiligen Rechteinhabern liegen",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "UI-Schriftart: HarmonyOS Sans SC © Huawei Device Co., Ltd., gemäß HarmonyOS-Schriftlizenz kostenlos zur kommerziellen Nutzung, unverändert verpackt",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "Dekodierung: LibVLC / FFmpeg (LGPL-2.1) · FFmpegInteropX (Apache 2.0) · Windows App SDK / Win2D (MIT)",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Posterdaten: IMDb / TVmaze / Bangumi, nur auf Anfrage vorübergehend abgerufen und lokal zwischengespeichert; Urheberrechte bei den jeweiligen Plattformen und Rechteinhabern",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Posterdaten: TMDB / IMDb / TVmaze / Bangumi, nur auf Anfrage vorübergehend abgerufen und lokal zwischengespeichert; Urheberrechte bei den jeweiligen Plattformen und Rechteinhabern",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "Oberflächensymbole verwenden die systemeigene Schriftart Segoe Fluent Icons, © Microsoft Corporation",
         ["查看完整版权声明"] = "Vollständige Urheberrechtshinweise anzeigen",
         ["检查更新"] = "Nach Updates suchen",
@@ -243,6 +243,10 @@ internal static class LocalizationDe
 
         ["新建库 {0}"] = "Neue Bibliothek {0}",
         ["未命名库"] = "Unbenannte Bibliothek",
-        ["新建文件夹 {0}"] = "Neue Sammlung {0}"
+        ["新建文件夹 {0}"] = "Neue Sammlung {0}",
+
+        ["点击视频打开详细页"] = "Detailseite beim Klicken auf ein Video öffnen",
+        ["播放"] = "Wiedergeben",
+        ["文件不存在或已移动"] = "Datei nicht gefunden; sie wurde möglicherweise verschoben oder gelöscht"
     };
 }

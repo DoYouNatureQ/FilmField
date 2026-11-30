@@ -10,6 +10,7 @@ namespace FilmField.Services;
 public sealed class PosterCandidate
 {
     public string Title { get; init; } = "";
+    public string AltTitle { get; init; } = "";
     public string Subtitle { get; init; } = "";
     public string ImageUrl { get; init; } = "";
     public string Key { get; init; } = "";
@@ -33,6 +34,7 @@ public static class PosterSearchService
         @"(?i)(?<![a-z0-9])S\d{1,2}(?:\s?E\d{1,3})?\b|\bseason\s*\d{1,2}\b|\bseries\s*\d{1,2}\b|\bep(?:isode)?\s*\d{1,4}\b|\b\d{1,2}x\d{1,3}\b|第\s*\d{1,3}\s*[季集话部期]|第[一二三四五六七八九十]{1,3}[季集话部期]",
         RegexOptions.Compiled);
     private static readonly Regex SpacesRegex = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex NormRegex = new(@"[\s\p{P}\p{S}]+", RegexOptions.Compiled);
 
     private static readonly HashSet<string> NoiseTokens = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -171,16 +173,17 @@ public static class PosterSearchService
         {
             return [];
         }
+        var tmdb = SafeAsync(() => TmdbAsync(query, year, season));
         var imdb = SafeAsync(() => ImdbAsync(query));
         var tvmaze = SafeAsync(() => TvmazeAsync(query, season));
         var bangumi = SafeAsync(() => BangumiAsync(query));
         var bangumiSeason = season is { } n && n is >= 1 and <= 99
             ? SafeAsync(() => BangumiAsync($"{query} 第{NumToCn(n)}季", n))
             : Task.FromResult<List<PosterCandidate>>([]);
-        await Task.WhenAll(imdb, tvmaze, bangumi, bangumiSeason);
+        await Task.WhenAll(tmdb, imdb, tvmaze, bangumi, bangumiSeason);
         var list = new List<PosterCandidate>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in new[] { imdb.Result, tvmaze.Result, bangumi.Result, bangumiSeason.Result })
+        foreach (var group in new[] { tmdb.Result, imdb.Result, tvmaze.Result, bangumi.Result, bangumiSeason.Result })
         {
             foreach (var candidate in group)
             {
@@ -190,10 +193,68 @@ public static class PosterSearchService
                 }
             }
         }
-        return list
-            .OrderByDescending(c => season is { } s && c.Season == s)
-            .ThenByDescending(c => year is { } y && c.Year == y)
-            .ToList();
+        return list.OrderByDescending(c => ScoreCandidate(c, title, year, season)).ToList();
+    }
+
+    private static string NormTitle(string text) => NormRegex.Replace(text.ToLowerInvariant(), "");
+
+    private static int TitleScore(string query, string title, string altTitle)
+    {
+        var a = NormTitle(query);
+        if (a.Length == 0)
+        {
+            return 0;
+        }
+        var best = 0;
+        foreach (var raw in new[] { title, altTitle })
+        {
+            var b = NormTitle(raw);
+            if (b.Length == 0)
+            {
+                continue;
+            }
+            if (a == b)
+            {
+                return 100;
+            }
+            if (b.Contains(a, StringComparison.Ordinal) || a.Contains(b, StringComparison.Ordinal))
+            {
+                best = Math.Max(best, 60);
+            }
+        }
+        return best;
+    }
+
+    private static int ScoreCandidate(PosterCandidate c, string title, int? year, int? season)
+    {
+        var score = TitleScore(title, c.Title, c.AltTitle);
+        if (season is { } s && c.Season == s)
+        {
+            score += 30;
+        }
+        if (year is { } y && c.Year is { } cy)
+        {
+            var delta = Math.Abs(cy - y);
+            score += delta == 0 ? 10 : delta == 1 ? 4 : 0;
+        }
+        return score;
+    }
+
+    private static bool IsStrongMatch(PosterCandidate c, string title, int? year, int? season)
+    {
+        if (TitleScore(title, c.Title, c.AltTitle) < 60)
+        {
+            return false;
+        }
+        if (season is { } s && c.Season is { } cs && cs != s)
+        {
+            return false;
+        }
+        if (year is { } y && c.Year is { } cy && Math.Abs(cy - y) > 1)
+        {
+            return false;
+        }
+        return true;
     }
 
     public static async Task<string?> DownloadAsync(string url)
@@ -265,7 +326,7 @@ public static class PosterSearchService
                 if (title.Length > 0)
                 {
                     var results = await SearchAsync(title, year, season);
-                    foreach (var candidate in results)
+                    foreach (var candidate in results.Where(c => IsStrongMatch(c, title, year, season)))
                     {
                         var file = await DownloadAsync(candidate.ImageUrl);
                         if (file is null)
@@ -325,6 +386,111 @@ public static class PosterSearchService
         try
         {
             return await source();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static async Task<List<PosterCandidate>> TmdbAsync(string title, int? year, int? season)
+    {
+        var key = SettingsService.Current.TmdbApiKey;
+        if (key.Length == 0)
+        {
+            return [];
+        }
+        var url = $"https://api.themoviedb.org/3/search/multi?api_key={key}&language=zh-CN&include_adult=false&query={Uri.EscapeDataString(title)}";
+        if (year is { } y)
+        {
+            url += $"&year={y}&first_air_date_year={y}";
+        }
+        using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(await Http.GetByteArrayAsync(url)));
+        var list = new List<PosterCandidate>();
+        var tvId = 0;
+        var tvName = "";
+        if (doc.RootElement.TryGetProperty("results", out var results))
+        {
+            foreach (var item in results.EnumerateArray())
+            {
+                var kind = TextOf(item, "media_type");
+                if (kind is not ("movie" or "tv") ||
+                    !item.TryGetProperty("poster_path", out var pp) ||
+                    pp.ValueKind != JsonValueKind.String ||
+                    pp.GetString() is not { Length: > 0 } posterPath)
+                {
+                    continue;
+                }
+                var isMovie = kind == "movie";
+                var name = TextOf(item, isMovie ? "title" : "name");
+                var origin = TextOf(item, isMovie ? "original_title" : "original_name");
+                if (name.Length == 0 && origin.Length == 0)
+                {
+                    continue;
+                }
+                var date = TextOf(item, isMovie ? "release_date" : "first_air_date");
+                var id = TextOf(item, "id");
+                var itemYear = date is { Length: >= 4 } && int.TryParse(date[..4], out var iy) ? iy : null as int?;
+                list.Add(new PosterCandidate
+                {
+                    Title = name.Length > 0 ? name : origin,
+                    AltTitle = origin.Length > 0 && origin != name ? origin : "",
+                    Subtitle = KindLabel(isMovie ? "movie" : "tvSeries") + (itemYear is null ? "" : $" · {itemYear}") + " · TMDB",
+                    ImageUrl = "https://image.tmdb.org/t/p/w500" + posterPath,
+                    Key = "tmdb" + kind + id,
+                    Year = itemYear,
+                    Season = !isMovie ? MatchSeason(name) : null
+                });
+                if (!isMovie && tvId == 0 && int.TryParse(id, out var parsedId))
+                {
+                    tvId = parsedId;
+                    tvName = list[^1].Title;
+                }
+                if (list.Count >= 10)
+                {
+                    break;
+                }
+            }
+        }
+        if (season is { } want && tvId > 0)
+        {
+            list.AddRange(await TmdbSeasonsAsync(tvId, tvName, want, key));
+        }
+        return list;
+    }
+
+    private static async Task<List<PosterCandidate>> TmdbSeasonsAsync(int showId, string showName, int want, string key)
+    {
+        try
+        {
+            var url = $"https://api.themoviedb.org/3/tv/{showId}/season/{want}/images?api_key={key}&include_image_language=zh,en,null";
+            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(await Http.GetByteArrayAsync(url)));
+            var list = new List<PosterCandidate>();
+            if (doc.RootElement.TryGetProperty("posters", out var posters))
+            {
+                foreach (var poster in posters.EnumerateArray())
+                {
+                    if (!poster.TryGetProperty("file_path", out var fp) ||
+                        fp.ValueKind != JsonValueKind.String ||
+                        fp.GetString() is not { Length: > 0 } path)
+                    {
+                        continue;
+                    }
+                    list.Add(new PosterCandidate
+                    {
+                        Title = $"{showName} {LocalizationService.L("第{0}季", want)}",
+                        Subtitle = $"{LocalizationService.L("第{0}季", want)} · TMDB",
+                        ImageUrl = "https://image.tmdb.org/t/p/w500" + path,
+                        Key = $"tmdbtv{showId}s{want}p{list.Count}",
+                        Season = want
+                    });
+                    if (list.Count >= 3)
+                    {
+                        break;
+                    }
+                }
+            }
+            return list;
         }
         catch
         {

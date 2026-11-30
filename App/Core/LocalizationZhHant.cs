@@ -225,7 +225,7 @@ internal static class LocalizationZhHant
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField 是純本機播放器，不內建、不提供、不指向任何影片資源；播放內容均來自使用者自己的本機檔案，其著作權歸原權利人所有",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "介面字型：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鴻蒙字型授權協議免費商用，原樣封裝未做修改",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "解碼核心：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "海報資料：IMDb / TVmaze / Bangumi，僅依使用者請求暫時取得快取用於本機顯示，版權歸對應平台與權利人所有",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "海報資料：TMDB / IMDb / TVmaze / Bangumi，僅依使用者請求暫時取得快取用於本機顯示，版權歸對應平台與權利人所有",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "介面符號圖示使用系統內建 Segoe Fluent Icons 字型，版權 Microsoft Corporation",
         ["查看完整版权声明"] = "檢視完整版權聲明",
         ["检查更新"] = "檢查更新",
@@ -243,6 +243,10 @@ internal static class LocalizationZhHant
 
         ["新建库 {0}"] = "新增媒體庫 {0}",
         ["未命名库"] = "未命名媒體庫",
-        ["新建文件夹 {0}"] = "新增資料夾 {0}"
+        ["新建文件夹 {0}"] = "新增資料夾 {0}",
+
+        ["点击视频打开详细页"] = "點擊影片開啟詳細頁面",
+        ["播放"] = "播放",
+        ["文件不存在或已移动"] = "檔案不存在或已被移動"
     };
 }

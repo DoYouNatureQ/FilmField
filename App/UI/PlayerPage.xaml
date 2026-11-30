@@ -33,13 +33,28 @@
         VerticalAlignment="Top"
         Margin="16,14"
         Visibility="Collapsed">
-      <TextBlock
-          x:Name="TitleText"
-          MaxWidth="760"
-          FontSize="24"
-          Foreground="White"
-          VerticalAlignment="Center"
-          TextTrimming="CharacterEllipsis" />
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button
+            x:Name="BackButton"
+            Width="34"
+            Height="34"
+            Padding="0"
+            CornerRadius="4"
+            Background="Transparent"
+            BorderThickness="0"
+            VerticalAlignment="Center"
+            Click="BackButton_Click"
+            ToolTipService.ToolTip="{x:Bind L('返回上一级')}">
+          <FontIcon FontSize="16" Glyph="&#xE72B;" Foreground="White" />
+        </Button>
+        <TextBlock
+            x:Name="TitleText"
+            MaxWidth="712"
+            FontSize="24"
+            Foreground="White"
+            VerticalAlignment="Center"
+            TextTrimming="CharacterEllipsis" />
+      </StackPanel>
     </Border>
 
     <TextBlock

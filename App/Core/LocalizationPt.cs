@@ -225,7 +225,7 @@ internal static class LocalizationPt
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "O FilmField é um player puramente local que não inclui, fornece nem aponta para nenhum conteúdo de vídeo; a reprodução vem apenas dos arquivos locais do usuário, cujos direitos pertencem aos seus titulares",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "Fonte da interface: HarmonyOS Sans SC © Huawei Device Co., Ltd., livre para uso comercial sob a licença HarmonyOS, incluída sem modificações",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "Decodificação: LibVLC / FFmpeg (LGPL-2.1) · FFmpegInteropX (Apache 2.0) · Windows App SDK / Win2D (MIT)",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Dados de pôsteres: IMDb / TVmaze / Bangumi, obtidos temporariamente sob demanda para exibição local; os direitos pertencem às respectivas plataformas e titulares",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Dados de pôsteres: TMDB / IMDb / TVmaze / Bangumi, obtidos temporariamente sob demanda para exibição local; os direitos pertencem às respectivas plataformas e titulares",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "Os ícones da interface usam a fonte do sistema Segoe Fluent Icons, © Microsoft Corporation",
         ["查看完整版权声明"] = "Ver avisos de direitos autorais completos",
         ["检查更新"] = "Verificar atualizações",
@@ -243,6 +243,10 @@ internal static class LocalizationPt
 
         ["新建库 {0}"] = "Nova biblioteca {0}",
         ["未命名库"] = "Biblioteca sem nome",
-        ["新建文件夹 {0}"] = "Nova coleção {0}"
+        ["新建文件夹 {0}"] = "Nova coleção {0}",
+
+        ["点击视频打开详细页"] = "Abrir a página de detalhes ao clicar num vídeo",
+        ["播放"] = "Reproduzir",
+        ["文件不存在或已移动"] = "Ficheiro não encontrado; pode ter sido movido ou eliminado"
     };
 }

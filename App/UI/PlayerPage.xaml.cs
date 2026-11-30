@@ -106,6 +106,16 @@ public sealed partial class PlayerPage : Page
     private CompositionDrawingSurface? _videoSurface;
     private CompositionGraphicsDevice? _videoGraphicsDevice;
     private CanvasDevice? _videoCanvasDevice;
+    private Windows.Foundation.Rect _contentBox;
+    private bool _contentBoxPending = true;
+    private readonly List<Windows.Foundation.Rect> _contentBoxSamples = [];
+    private double _frameScale;
+    private Windows.Foundation.Point _frameOrigin;
+    private double _contentBottomScreen;
+    private double _contentCenterScreen;
+    private double _pgsRenderScale;
+    private CompositionGeometricClip? _videoClip;
+    private CompositionRoundedRectangleGeometry? _videoClipGeometry;
     private readonly object _videoFrameGate = new();
     private byte[]? _videoBufferA;
     private byte[]? _videoBufferB;
@@ -207,14 +217,8 @@ public sealed partial class PlayerPage : Page
         _switchCoverFallbackTimer.Tick += (_, _) => FadeOutSwitchCover();
 
         Root.AddHandler(TappedEvent, new TappedEventHandler(Root_Tapped), true);
-        Root.SizeChanged += (_, _) =>
-        {
-            UpdateVideoLayout();
-            if (_renderedCue?.Image is { } image)
-            {
-                _ = RenderPgsAsync(image, _renderedCue);
-            }
-        };
+        Root.SizeChanged += (_, _) => UpdateSubtitleLayout();
+        VideoHost.SizeChanged += (_, _) => UpdateVideoLayout();
 
         Unloaded += OnPageUnloaded;
     }
@@ -226,6 +230,7 @@ public sealed partial class PlayerPage : Page
         SyncModeButtons();
         RefreshTransportButtons();
         SyncPlayState();
+        BackButton.Visibility = Frame.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
         if (MainWindow.Instance is { } main)
         {
             main.WindowModeChanged -= SyncWindowMode;
@@ -243,7 +248,8 @@ public sealed partial class PlayerPage : Page
 
     private async Task RestorePlaybackAsync()
     {
-        if (_suppressRestore)
+        if (_suppressRestore ||
+            (MainWindow.Instance is { } main && (main.HasLaunchVideo || main.HasPendingLaunch)))
         {
             return;
         }
@@ -315,7 +321,7 @@ public sealed partial class PlayerPage : Page
         var sameMedia = Playback.HasMedia &&
             string.Equals(Playback.CurrentPath, file.Path, StringComparison.OrdinalIgnoreCase) &&
             Playback.State is not MediaPlaybackState.None;
-        if (!sameMedia)
+        if (!sameMedia && Playback.HasMedia)
         {
             ShowSwitchCover(gen);
         }
@@ -404,7 +410,8 @@ public sealed partial class PlayerPage : Page
             return;
         }
         var last = SettingsService.Current.LastFile;
-        if (string.IsNullOrEmpty(last) || !File.Exists(last))
+        if (string.IsNullOrEmpty(last) || !File.Exists(last) ||
+            !LibraryService.Instance.IsKnown(last))
         {
             return;
         }
@@ -449,6 +456,9 @@ public sealed partial class PlayerPage : Page
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            _contentBox = Windows.Foundation.Rect.Empty;
+            _contentBoxPending = true;
+            _contentBoxSamples.Clear();
             if (_switchCoverGen == _loadGen)
             {
                 _switchCoverDelayTimer.Stop();
@@ -476,12 +486,10 @@ public sealed partial class PlayerPage : Page
             }
             if (Playlist.Repeat == PlaylistRepeatMode.One)
             {
-                Playback.Seek(TimeSpan.Zero);
                 Playback.Play();
             }
             else if (!Playlist.MoveNext())
             {
-                Playback.Seek(TimeSpan.Zero);
                 Playback.Pause();
                 ShowOverlay();
             }
@@ -860,6 +868,9 @@ public sealed partial class PlayerPage : Page
             {
                 return;
             }
+            _contentBox = Windows.Foundation.Rect.Empty;
+            _contentBoxPending = true;
+            _contentBoxSamples.Clear();
             try
             {
                 _videoSurface.Resize(new Windows.Graphics.SizeInt32(width, height));
@@ -894,6 +905,7 @@ public sealed partial class PlayerPage : Page
         {
             return;
         }
+        bool layoutDirty = false;
         lock (_videoFrameGate)
         {
             var frame = _videoReadyFrame;
@@ -902,6 +914,21 @@ public sealed partial class PlayerPage : Page
             if (frame is null || width <= 0 || height <= 0)
             {
                 return;
+            }
+            if (_contentBoxPending)
+            {
+                var sample = DetectContentBox(frame, width, height);
+                if (!sample.IsEmpty)
+                {
+                    _contentBoxSamples.Add(sample);
+                    bool stable = _contentBoxSamples.Count >= 3 && IsContentStable(_contentBoxSamples);
+                    if (stable || _contentBoxSamples.Count >= 10)
+                    {
+                        _contentBox = MergeContentSamples(_contentBoxSamples);
+                        _contentBoxPending = false;
+                        layoutDirty = true;
+                    }
+                }
             }
             try
             {
@@ -912,6 +939,10 @@ public sealed partial class PlayerPage : Page
                 {
                     session.Clear(Colors.Transparent);
                     session.DrawImage(bitmap, new Windows.Foundation.Rect(0, 0, width, height));
+                }
+                if (_switchCoverGen == _loadGen && SwitchCover.Visibility == Visibility.Visible)
+                {
+                    HideSwitchCoverInstant();
                 }
                 if (_overlayShown && _barSampleSurface is not null && _barCanvasDevice is not null)
                 {
@@ -924,6 +955,71 @@ public sealed partial class PlayerPage : Page
             {
             }
         }
+        if (layoutDirty)
+        {
+            UpdateVideoLayout();
+        }
+    }
+
+    private static Windows.Foundation.Rect DetectContentBox(byte[] frame, int width, int height)
+    {
+        int x0 = width, y0 = height, x1 = -1, y1 = -1;
+        for (int y = 0; y < height; y += 2)
+        {
+            int row = y * width * 4;
+            for (int x = 0; x < width; x += 2)
+            {
+                int i = row + x * 4;
+                if (frame[i] > 16 || frame[i + 1] > 16 || frame[i + 2] > 16)
+                {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+        }
+        if (x1 < 0)
+        {
+            return Windows.Foundation.Rect.Empty;
+        }
+        var boxWidth = x1 - x0 + 2;
+        var boxHeight = y1 - y0 + 2;
+        if (boxWidth < width * 0.85 && boxHeight < height * 0.85)
+        {
+            return Windows.Foundation.Rect.Empty;
+        }
+        return new Windows.Foundation.Rect(x0, y0, boxWidth, boxHeight);
+    }
+
+    private static bool IsContentStable(List<Windows.Foundation.Rect> samples)
+    {
+        var last = samples[^1];
+        foreach (var s in samples)
+        {
+            if (Math.Abs(s.X - last.X) > 6 || Math.Abs(s.Y - last.Y) > 6 ||
+                Math.Abs(s.Right - last.Right) > 6 || Math.Abs(s.Bottom - last.Bottom) > 6)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Windows.Foundation.Rect MergeContentSamples(List<Windows.Foundation.Rect> samples)
+    {
+        var xs0 = samples.Select(s => s.X).OrderBy(v => v).ToList();
+        var ys0 = samples.Select(s => s.Y).OrderBy(v => v).ToList();
+        var xs1 = samples.Select(s => s.Right).OrderBy(v => v).ToList();
+        var ys1 = samples.Select(s => s.Bottom).OrderBy(v => v).ToList();
+        double Pick(List<double> v, double ratio) => v[Math.Min(v.Count - 1, Math.Max(0, (int)(v.Count * ratio)))];
+        double x0 = Pick(xs0, 0.75), y0 = Pick(ys0, 0.75);
+        double x1 = Pick(xs1, 0.25), y1 = Pick(ys1, 0.25);
+        if (x1 - x0 < 8 || y1 - y0 < 8)
+        {
+            return samples[0];
+        }
+        return new Windows.Foundation.Rect(x0, y0, x1 - x0, y1 - y0);
     }
 
     private void SetupVideoSurface()
@@ -949,24 +1045,100 @@ public sealed partial class PlayerPage : Page
 
     private void UpdateVideoLayout()
     {
-        if (_videoVisual is null)
+        if (_videoVisual is null || _videoBrush is null || _videoSurface is null)
         {
             return;
         }
-        _videoVisual.Size = new Vector2(
-            (float)VideoHost.ActualWidth,
-            (float)VideoHost.ActualHeight);
+        double vw = VideoHost.ActualWidth;
+        double vh = VideoHost.ActualHeight;
+        if (vw <= 0 || vh <= 0)
+        {
+            return;
+        }
+        var surfaceSize = _videoSurface.Size;
+        double fw = surfaceSize.Width;
+        double fh = surfaceSize.Height;
+        if (fw <= 0 || fh <= 0)
+        {
+            return;
+        }
+        var box = _contentBox;
+        if (box.IsEmpty || box.Width < fw * 0.35 || box.Height < fh * 0.35 ||
+            (box.Width >= fw - 4 && box.Height >= fh - 4))
+        {
+            box = new Windows.Foundation.Rect(0, 0, fw, fh);
+        }
+        double k = Math.Min(vw / fw, vh / fh);
+        double m = SettingsService.Current.ZoomFill
+            ? Math.Max(vw / (box.Width * k), vh / (box.Height * k))
+            : Math.Min(vw / (box.Width * k), vh / (box.Height * k));
+        double ccx = (box.X + box.Width / 2) / fw - 0.5;
+        double ccy = (box.Y + box.Height / 2) / fh - 0.5;
+        double dx = vw / 2 - m * vw / 2 - ccx * fw * k * m;
+        double dy = vh / 2 - m * vh / 2 - ccy * fh * k * m;
+        _videoVisual.Size = new Vector2((float)(vw * m), (float)(vh * m));
+        _videoVisual.Offset = new Vector3((float)dx, (float)dy, 0);
+        if (_videoClip is null || _videoClipGeometry is null)
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(VideoHost).Compositor;
+            _videoClipGeometry = compositor.CreateRoundedRectangleGeometry();
+            _videoClipGeometry.CornerRadius = new Vector2(0, 0);
+            _videoClip = compositor.CreateGeometricClip(_videoClipGeometry);
+            _videoVisual.Clip = _videoClip;
+        }
+        _videoClipGeometry.Offset = new Vector2((float)-dx, (float)-dy);
+        _videoClipGeometry.Size = new Vector2((float)vw, (float)vh);
+        _videoBrush.Stretch = CompositionStretch.Uniform;
+        double s = Math.Min(vw * m / fw, vh * m / fh);
+        _frameScale = s;
+        _frameOrigin = new Windows.Foundation.Point(
+            dx + (vw * m - fw * s) / 2,
+            dy + (vh * m - fh * s) / 2);
+        _contentBottomScreen = _frameOrigin.Y + box.Bottom * s;
+        _contentCenterScreen = _frameOrigin.X + (box.X + box.Width / 2) * s;
+        UpdateSubtitleLayout();
+    }
+
+    private void UpdateSubtitleLayout()
+    {
+        var rw = Root.ActualWidth;
+        var rh = Root.ActualHeight;
+        if (rw <= 0 || rh <= 0)
+        {
+            return;
+        }
+        var scale = _frameScale;
+        if (scale <= 0)
+        {
+            SubtitleText.Margin = new Thickness(24, 0, 24, 96);
+            return;
+        }
+        var bar = rh - _contentBottomScreen;
+        var bottom = bar < 24 ? 96 : Math.Max(12, bar - 12);
+        var shift = _contentCenterScreen - rw / 2;
+        SubtitleText.Margin = new Thickness(
+            Math.Max(24, 24 + shift * 2), 0,
+            Math.Max(24, 24 - shift * 2), bottom);
+        if (_renderedCue?.Image is { } image)
+        {
+            SubtitleImage.Width = image.Width * scale;
+            SubtitleImage.Height = image.Height * scale;
+            SubtitleImage.Margin = new Thickness(
+                _frameOrigin.X + image.OffsetX * scale,
+                _frameOrigin.Y + image.OffsetY * scale, 0, 0);
+            if (_pgsRenderScale <= 0 || Math.Abs(_pgsRenderScale - scale) / scale > 0.02)
+            {
+                _ = RenderPgsAsync(image, _renderedCue);
+            }
+        }
     }
 
     private void ApplyZoomMode()
     {
         var fill = SettingsService.Current.ZoomFill;
-        if (_videoBrush is { } brush)
-        {
-            brush.Stretch = fill ? CompositionStretch.UniformToFill : CompositionStretch.Uniform;
-        }
         ZoomFitItem.IsChecked = !fill;
         ZoomFillItem.IsChecked = fill;
+        UpdateVideoLayout();
     }
 
     private void ZoomFitItem_Click(object sender, RoutedEventArgs e)
@@ -992,7 +1164,11 @@ public sealed partial class PlayerPage : Page
         _videoGraphicsDevice?.Dispose();
         _videoGraphicsDevice = null;
         _videoCanvasDevice = null;
+        _videoClip = null;
+        _videoClipGeometry = null;
         _videoVisual = null;
+        _frameScale = 0;
+        _pgsRenderScale = 0;
         lock (_videoFrameGate)
         {
             _videoReadyFrame = null;
@@ -1516,20 +1692,37 @@ public sealed partial class PlayerPage : Page
 
     private async Task RenderPgsAsync(PgsImage image, SubtitleCue cue)
     {
-        var vw = Playback.VideoWidth;
-        var vh = Playback.VideoHeight;
-        if (vw <= 0 || vh <= 0)
+        var scale = _frameScale;
+        double ox, oy;
+        if (scale > 0)
         {
-            vw = image.VideoWidth;
-            vh = image.VideoHeight;
+            ox = _frameOrigin.X;
+            oy = _frameOrigin.Y;
         }
-        var rw = Root.ActualWidth;
-        var rh = Root.ActualHeight;
-        if (rw <= 0 || rh <= 0)
+        else
         {
-            return;
+            var rw = Root.ActualWidth;
+            var rh = Root.ActualHeight;
+            if (rw <= 0 || rh <= 0)
+            {
+                return;
+            }
+            var vw = Playback.VideoWidth;
+            var vh = Playback.VideoHeight;
+            if (vw <= 0 || vh <= 0)
+            {
+                vw = image.VideoWidth;
+                vh = image.VideoHeight;
+            }
+            if (vw <= 0 || vh <= 0)
+            {
+                return;
+            }
+            scale = Math.Min(rw / vw, rh / vh);
+            ox = (rw - vw * scale) / 2;
+            oy = (rh - vh * scale) / 2;
         }
-        var scale = Math.Min(rw / vw, rh / vh);
+        _pgsRenderScale = scale;
         var dpi = XamlRoot?.RasterizationScale ?? 1.0;
         if (dpi <= 0)
         {
@@ -1571,12 +1764,11 @@ public sealed partial class PlayerPage : Page
             var source = new SoftwareBitmapSource();
             await source.SetBitmapAsync(bitmap);
             _renderedCue = cue;
-            SubtitleImage.Width = targetWidth / dpi;
-            SubtitleImage.Height = targetHeight / dpi;
+            SubtitleImage.Width = image.Width * scale;
+            SubtitleImage.Height = image.Height * scale;
             SubtitleImage.Margin = new Thickness(
-                (rw - vw * scale) / 2 + image.OffsetX * scale,
-                (rh - vh * scale) / 2 + image.OffsetY * scale,
-                0, 0);
+                ox + image.OffsetX * scale,
+                oy + image.OffsetY * scale, 0, 0);
             SubtitleImage.Source = source;
         }
         catch
@@ -2095,6 +2287,15 @@ public sealed partial class PlayerPage : Page
         catch
         {
             return null;
+        }
+    }
+
+    private void BackButton_Click(object sender, RoutedEventArgs e)
+    {
+        MainWindow.Instance?.ExitImmersive();
+        if (Frame.CanGoBack)
+        {
+            Frame.GoBack();
         }
     }
 

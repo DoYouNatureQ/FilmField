@@ -82,9 +82,11 @@ public sealed class PlaylistService
         }
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new List<StorageFile>();
+        var library = LibraryService.Instance;
         foreach (var path in store.Files)
         {
-            if (string.IsNullOrWhiteSpace(path) || !seen.Add(path) || !File.Exists(path))
+            if (string.IsNullOrWhiteSpace(path) || !seen.Add(path) || !File.Exists(path) ||
+                !library.IsKnown(path))
             {
                 continue;
             }
@@ -97,6 +99,11 @@ public sealed class PlaylistService
             }
         }
         if (files.Count == 0)
+        {
+            return false;
+        }
+        if (store.Current is { Length: > 0 } savedCurrent &&
+            !files.Any(f => string.Equals(f.Path, savedCurrent, StringComparison.OrdinalIgnoreCase)))
         {
             return false;
         }

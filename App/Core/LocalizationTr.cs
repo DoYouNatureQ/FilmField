@@ -225,7 +225,7 @@ internal static class LocalizationTr
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField tamamen yerel bir oynatıcıdır; hiçbir video içeriği gömmez, sunmaz veya yönlendirmez; oynatma tamamen kullanıcının yerel dosyalarından gelir ve telif hakları ilgili hak sahiplerine aittir",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "Arabirim yazı tipi: HarmonyOS Sans SC © Huawei Device Co., Ltd., HarmonyOS yazı tipi lisansı uyarınca ticari kullanım ücretsizdir, değiştirilmeden paketlenmiştir",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "Kod çözme: LibVLC / FFmpeg (LGPL-2.1) · FFmpegInteropX (Apache 2.0) · Windows App SDK / Win2D (MIT)",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Afiş verileri: IMDb / TVmaze / Bangumi; yalnızca istek üzerine geçici olarak alınır ve yerel görüntüleme için önbelleğe kaydedilir; telif hakları ilgili platformlara ve hak sahiplerine aittir",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Afiş verileri: TMDB / IMDb / TVmaze / Bangumi; yalnızca istek üzerine geçici olarak alınır ve yerel görüntüleme için önbelleğe kaydedilir; telif hakları ilgili platformlara ve hak sahiplerine aittir",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "Arabirim simgeleri sistemle gelen Segoe Fluent Icons yazı tipini kullanır, © Microsoft Corporation",
         ["查看完整版权声明"] = "Telif hakkı bildirimlerinin tamamını görüntüle",
         ["检查更新"] = "Güncellemeleri denetle",
@@ -243,6 +243,10 @@ internal static class LocalizationTr
 
         ["新建库 {0}"] = "Yeni kitaplık {0}",
         ["未命名库"] = "Adsız kitaplık",
-        ["新建文件夹 {0}"] = "Yeni koleksiyon {0}"
+        ["新建文件夹 {0}"] = "Yeni koleksiyon {0}",
+
+        ["点击视频打开详细页"] = "Videoya tıklanınca ayrıntı sayfasını aç",
+        ["播放"] = "Oynat",
+        ["文件不存在或已移动"] = "Dosya bulunamadı; taşınmış veya silinmiş olabilir"
     };
 }

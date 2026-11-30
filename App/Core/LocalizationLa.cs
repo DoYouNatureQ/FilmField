@@ -225,7 +225,7 @@ internal static class LocalizationLa
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField lusorium mere locale est, nullas pelliculas complectens, praebens aut monstrans; reproductio ex tabellis localibus usoris venit, quorum iura apud pristinos dominos manent",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "Forma litterarum: HarmonyOS Sans SC © Huawei Device Co., Ltd., ex licentia fontium HarmonyOS gratis ad usum commercialem, immutata includitur",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "Nucleus decodificationis: LibVLC / FFmpeg (LGPL-2.1) · FFmpegInteropX (Apache 2.0) · Windows App SDK / Win2D (MIT)",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Fontes imaginum: IMDb / TVmaze / Bangumi; tantum ad postulatum usoris tempore extrahuntur ad monstrandum locale, iura apud platformas et dominos manent",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Fontes imaginum: TMDB / IMDb / TVmaze / Bangumi; tantum ad postulatum usoris tempore extrahuntur ad monstrandum locale, iura apud platformas et dominos manent",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "Icones interfaciei fonte systematis Segoe Fluent Icons utuntur, iura apud Microsoft Corporation",
         ["查看完整版权声明"] = "Vide edicta iurium integra",
         ["检查更新"] = "Novationes explorare",
@@ -243,6 +243,10 @@ internal static class LocalizationLa
 
         ["新建库 {0}"] = "Bibliotheca nova {0}",
         ["未命名库"] = "Bibliotheca sine nomine",
-        ["新建文件夹 {0}"] = "Collectio nova {0}"
+        ["新建文件夹 {0}"] = "Collectio nova {0}",
+
+        ["点击视频打开详细页"] = "Videa tangere paginam singularem aperit",
+        ["播放"] = "Reproduce",
+        ["文件不存在或已移动"] = "Repertum non est; fortasse motum aut deletum est"
     };
 }

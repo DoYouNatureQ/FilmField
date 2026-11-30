@@ -8,7 +8,7 @@
     <RootNamespace>FilmField</RootNamespace>
     <AssemblyName>FilmField</AssemblyName>
     <ApplicationIcon>Resources\icon.ico</ApplicationIcon>
-    <Version>0.2</Version>
+    <Version>1.0</Version>
     <OutputPath>$(MSBuildThisFileDirectory)publish\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>

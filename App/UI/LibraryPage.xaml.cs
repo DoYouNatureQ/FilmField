@@ -524,7 +524,14 @@ public sealed partial class LibraryPage : Page
         }
         if (MainWindow.Instance is not null)
         {
-            _ = MainWindow.Instance.PlayFromLibraryAsync(entry.Path);
+            if (SettingsService.Current.ClickOpensDetail)
+            {
+                MainWindow.Instance.OpenVideoDetail(entry.Path);
+            }
+            else
+            {
+                _ = MainWindow.Instance.PlayFromLibraryAsync(entry.Path);
+            }
         }
     }
 

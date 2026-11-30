@@ -22,16 +22,29 @@ public partial class App : Application
         _mainWindow = new MainWindow(GetLaunchVideos());
         UpdateChecker.StartBackgroundCheck();
         _mainWindow.Activate();
+        _ = Task.Run(PlaybackService.Instance.Prepare);
     }
 
     private static string[] GetLaunchVideos()
     {
-        return Environment.GetCommandLineArgs()
-            .Skip(1)
-            .Where(a => File.Exists(a) &&
-                MediaTypes.VideoExtensions.Contains(Path.GetExtension(a).ToLowerInvariant()))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        var result = new List<string>();
+        foreach (var arg in Environment.GetCommandLineArgs().Skip(1))
+        {
+            try
+            {
+                var path = Path.GetFullPath(arg);
+                if (File.Exists(path) &&
+                    MediaTypes.VideoExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()) &&
+                    !result.Contains(path, StringComparer.OrdinalIgnoreCase))
+                {
+                    result.Add(path);
+                }
+            }
+            catch
+            {
+            }
+        }
+        return [.. result];
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)

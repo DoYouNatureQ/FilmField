@@ -35,6 +35,8 @@ public sealed class AppSettings
     public Dictionary<string, double> ResumePositions { get; set; } = [];
     public Dictionary<string, string> ExternalSubtitles { get; set; } = [];
     public bool AutoPosterFetch { get; set; }
+    public string TmdbApiKey { get; set; } = "";
+    public bool ClickOpensDetail { get; set; } = true;
     public bool CheckForUpdates { get; set; } = true;
     public string? LatestReleaseVersion { get; set; }
     public DateTime? LastUpdateCheckAt { get; set; }

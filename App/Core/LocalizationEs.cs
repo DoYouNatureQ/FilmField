@@ -225,7 +225,7 @@ internal static class LocalizationEs
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField es un reproductor puramente local que no incluye, ofrece ni apunta a ningún contenido de vídeo; la reproducción proviene únicamente de archivos locales del usuario, cuyos derechos pertenecen a sus titulares",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "Fuente de la interfaz: HarmonyOS Sans SC © Huawei Device Co., Ltd., de uso comercial gratuito bajo la licencia de fuentes HarmonyOS, incluida sin modificaciones",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "Decodificación: LibVLC / FFmpeg (LGPL-2.1) · FFmpegInteropX (Apache 2.0) · Windows App SDK / Win2D (MIT)",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Datos de pósters: IMDb / TVmaze / Bangumi; se obtienen temporalmente a petición del usuario para su visualización local; los derechos pertenecen a las plataformas y titulares correspondientes",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Datos de pósters: TMDB / IMDb / TVmaze / Bangumi; se obtienen temporalmente a petición del usuario para su visualización local; los derechos pertenecen a las plataformas y titulares correspondientes",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "Los iconos de la interfaz usan la fuente Segoe Fluent Icons del sistema, © Microsoft Corporation",
         ["查看完整版权声明"] = "Ver avisos de derechos completos",
         ["检查更新"] = "Buscar actualizaciones",
@@ -243,6 +243,10 @@ internal static class LocalizationEs
 
         ["新建库 {0}"] = "Nueva biblioteca {0}",
         ["未命名库"] = "Biblioteca sin nombre",
-        ["新建文件夹 {0}"] = "Nueva colección {0}"
+        ["新建文件夹 {0}"] = "Nueva colección {0}",
+
+        ["点击视频打开详细页"] = "Abrir la página de detalles al hacer clic en un vídeo",
+        ["播放"] = "Reproducir",
+        ["文件不存在或已移动"] = "Archivo no encontrado; puede que se haya movido o eliminado"
     };
 }

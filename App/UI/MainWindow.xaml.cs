@@ -33,6 +33,10 @@ public sealed partial class MainWindow : Window
 
     public bool IsImmersive => _isFullscreen || _isWindowFullscreen;
 
+    public bool HasPendingLaunch => _pendingLaunchPath is not null;
+
+    public bool HasLaunchVideo { get; }
+
     public bool IsWindowMaximized =>
         AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
 
@@ -43,6 +47,10 @@ public sealed partial class MainWindow : Window
     private bool _restoreMaximized;
     private SizeInt32 _windowedSize;
     private PointInt32 _windowedPosition;
+    private bool _navContentCaptured;
+    private Thickness _navContentBorder;
+    private Thickness _navGridMargin;
+    private Thickness _navPresenterMargin;
     private int _activeBackdropMode = -1;
     private Type? _lastPageType;
     private object? _lastPageParam;
@@ -82,6 +90,7 @@ public sealed partial class MainWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _sizeSaveTimer;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _scanTimer;
     private string? _pendingLaunchPath;
+    private bool _syncingNavSelection;
     private VirtualKey _scanKey;
     private bool _scanning;
     private double _scanOriginRate;
@@ -91,6 +100,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Instance = this;
         _pendingLaunchPath = launchVideos?.FirstOrDefault(File.Exists);
+        HasLaunchVideo = _pendingLaunchPath is not null;
 
         Title = "FilmField";
         ExtendsContentIntoTitleBar = true;
@@ -134,6 +144,7 @@ public sealed partial class MainWindow : Window
         {
             _lastPageType = e.SourcePageType;
             _lastPageParam = e.Parameter;
+            SyncNavSelection(e.SourcePageType, e.Parameter);
         };
         LocalizationService.LanguageChanged += OnLanguageChanged;
         ContentFrame.Navigating += (_, _) =>
@@ -154,7 +165,11 @@ public sealed partial class MainWindow : Window
         Nav.PaneOpening += (_, _) => ApplyPaneToggleWidth();
 
         AppWindow.Changed += OnAppWindowChanged;
-        Closed += (_, _) => SaveWindowState();
+        Closed += (_, _) =>
+        {
+            LibraryService.Instance.SaveView();
+            SaveWindowState();
+        };
         _sizeSaveTimer = DispatcherQueue.CreateTimer();
         _sizeSaveTimer.Interval = TimeSpan.FromMilliseconds(500);
         _sizeSaveTimer.IsRepeating = false;
@@ -598,8 +613,47 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = AddLibraryItem(library);
     }
 
+    private void SyncNavSelection(Type type, object param)
+    {
+        object? target;
+        if (type == typeof(VideoDetailPage))
+        {
+            return;
+        }
+        if (type == typeof(SettingsPage))
+        {
+            target = Nav.SettingsItem;
+        }
+        else
+        {
+            var tag = type == typeof(LibraryPage)
+                ? param is string id && id.Length > 0 ? $"library:{id}" : "home"
+                : type == typeof(QueuePage) ? "queue"
+                : type == typeof(HistoryPage) ? "history"
+                : type == typeof(PlayerPage) ? "player"
+                : null;
+            if (tag is null)
+            {
+                return;
+            }
+            target = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (i.Tag as string) == tag) ??
+                Nav.FooterMenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (i.Tag as string) == tag);
+        }
+        if (target is null || ReferenceEquals(Nav.SelectedItem, target))
+        {
+            return;
+        }
+        _syncingNavSelection = true;
+        Nav.SelectedItem = target;
+        DispatcherQueue.TryEnqueue(() => _syncingNavSelection = false);
+    }
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_syncingNavSelection)
+        {
+            return;
+        }
         if (args.IsSettingsSelected)
         {
             ContentFrame.Navigate(typeof(SettingsPage));
@@ -612,7 +666,6 @@ public sealed partial class MainWindow : Window
         }
         if (tag.StartsWith("library:", StringComparison.Ordinal))
         {
-            LibraryService.Instance.ResetView();
             ContentFrame.Navigate(typeof(LibraryPage), tag["library:".Length..]);
             return;
         }
@@ -622,7 +675,6 @@ public sealed partial class MainWindow : Window
                 ContentFrame.Navigate(typeof(PlayerPage));
                 break;
             case "home":
-                LibraryService.Instance.ResetView();
                 ContentFrame.Navigate(typeof(LibraryPage));
                 break;
             case "queue":
@@ -637,15 +689,40 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public void OpenVideoDetail(string path)
+    {
+        ContentFrame.Navigate(typeof(VideoDetailPage), path);
+    }
+
     public async Task PlayFromLibraryAsync(string path)
     {
+        string target;
+        try
+        {
+            target = Path.GetFullPath(path);
+        }
+        catch
+        {
+            target = path;
+        }
         var paths = LibraryService.Instance.Entries
             .Where(e => e.IsVideo)
             .Select(e => e.Path)
+            .Select(p =>
+            {
+                try
+                {
+                    return Path.GetFullPath(p);
+                }
+                catch
+                {
+                    return p;
+                }
+            })
             .ToList();
-        if (!paths.Contains(path, StringComparer.OrdinalIgnoreCase))
+        if (!paths.Contains(target, StringComparer.OrdinalIgnoreCase))
         {
-            paths.Add(path);
+            paths.Add(target);
         }
 
         var files = await Task.Run(async () =>
@@ -669,10 +746,10 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var index = files.FindIndex(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        var index = files.FindIndex(f => f.Path.Equals(target, StringComparison.OrdinalIgnoreCase));
         if (ContentFrame.Content is not PlayerPage)
         {
-            Nav.SelectedItem = Nav.MenuItems[0];
+            ContentFrame.Navigate(typeof(PlayerPage));
         }
         if (ContentFrame.Content is PlayerPage page)
         {
@@ -738,6 +815,33 @@ public sealed partial class MainWindow : Window
             {
                 _isWindowFullscreen = true;
                 EnterWindowFullscreen();
+            }
+            FinishWindowModeChange();
+        }
+        finally
+        {
+            _fullscreenBusy = false;
+        }
+    }
+
+    public void ExitImmersive()
+    {
+        if (_fullscreenBusy)
+        {
+            return;
+        }
+        (ContentFrame.Content as PlayerPage)?.BeginWindowModeChange();
+        _fullscreenBusy = true;
+        try
+        {
+            if (_isFullscreen)
+            {
+                ExitFullscreen();
+            }
+            else if (_isWindowFullscreen)
+            {
+                _isWindowFullscreen = false;
+                ExitWindowFullscreen();
             }
             FinishWindowModeChange();
         }
@@ -860,11 +964,30 @@ public sealed partial class MainWindow : Window
         AppTitleBar.Visibility = immersive ? Visibility.Collapsed : Visibility.Visible;
         TitleRow.Height = immersive ? new GridLength(0) : new GridLength(40);
         Nav.IsPaneVisible = !immersive;
-        if (VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(ContentFrame)) is Grid contentGrid)
+        var contentGrid = VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(ContentFrame)) as Grid;
+        var contentPresenter = VisualTreeHelper.GetParent(ContentFrame) as FrameworkElement;
+        if (!_navContentCaptured)
         {
-            contentGrid.CornerRadius = fullscreen
-                ? new CornerRadius(0)
-                : new CornerRadius(8, 0, 0, 0);
+            if (contentGrid is not null)
+            {
+                _navContentBorder = contentGrid.BorderThickness;
+                _navGridMargin = contentGrid.Margin;
+            }
+            if (contentPresenter is not null)
+            {
+                _navPresenterMargin = contentPresenter.Margin;
+            }
+            _navContentCaptured = true;
+        }
+        if (contentGrid is not null)
+        {
+            contentGrid.BorderThickness = immersive ? new Thickness(0) : _navContentBorder;
+            contentGrid.CornerRadius = fullscreen ? new CornerRadius(0) : new CornerRadius(8, 0, 0, 0);
+            contentGrid.Margin = immersive ? new Thickness(0) : _navGridMargin;
+        }
+        if (contentPresenter is not null)
+        {
+            contentPresenter.Margin = immersive ? new Thickness(0) : _navPresenterMargin;
         }
         SetWindowCorner(
             WindowNative.GetWindowHandle(this),

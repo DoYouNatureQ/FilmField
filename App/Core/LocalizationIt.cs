@@ -225,7 +225,7 @@ internal static class LocalizationIt
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField è un lettore puramente locale: non include, fornisce né punta ad alcun contenuto video; la riproduzione proviene solo dai file locali dell'utente, i cui diritti appartengono ai legittimi proprietari",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "Carattere dell'interfaccia: HarmonyOS Sans SC © Huawei Device Co., Ltd., gratuito per uso commerciale secondo la licenza HarmonyOS, incluso senza modifiche",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "Decodifica: LibVLC / FFmpeg (LGPL-2.1) · FFmpegInteropX (Apache 2.0) · Windows App SDK / Win2D (MIT)",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Dati dei poster: IMDb / TVmaze / Bangumi, recuperati temporaneamente su richiesta per la visualizzazione locale; i diritti appartengono alle piattaforme e ai titolari corrispondenti",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Dati dei poster: TMDB / IMDb / TVmaze / Bangumi, recuperati temporaneamente su richiesta per la visualizzazione locale; i diritti appartengono alle piattaforme e ai titolari corrispondenti",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "Le icone dell'interfaccia usano il font di sistema Segoe Fluent Icons, © Microsoft Corporation",
         ["查看完整版权声明"] = "Visualizza avvisi copyright completi",
         ["检查更新"] = "Verifica aggiornamenti",
@@ -243,6 +243,10 @@ internal static class LocalizationIt
 
         ["新建库 {0}"] = "Nuova libreria {0}",
         ["未命名库"] = "Libreria senza nome",
-        ["新建文件夹 {0}"] = "Nuova raccolta {0}"
+        ["新建文件夹 {0}"] = "Nuova raccolta {0}",
+
+        ["点击视频打开详细页"] = "Apri la pagina dei dettagli al clic su un video",
+        ["播放"] = "Riproduci",
+        ["文件不存在或已移动"] = "File non trovato; potrebbe essere stato spostato o eliminato"
     };
 }

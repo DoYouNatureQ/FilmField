@@ -225,7 +225,7 @@ internal static class LocalizationJa
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField は純粋なローカルプレーヤーであり、動画コンテンツを同梱・提供・参照しません。再生内容はすべてユーザーのローカルファイルに由来し、その著作権は元の権利者に帰属します",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "UI フォント：HarmonyOS Sans SC © Huawei Device Co., Ltd.、HarmonyOS フォントライセンスに基づき商用利用可能、未改変のまま同梱",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "デコードコア：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "ポスターデータ：IMDb / TVmaze / Bangumi。ユーザーの要求時に一時的に取得してローカル表示にのみ使用し、著作権は各プラットフォームと権利者に帰属します",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "ポスターデータ：TMDB / IMDb / TVmaze / Bangumi。ユーザーの要求時に一時的に取得してローカル表示にのみ使用し、著作権は各プラットフォームと権利者に帰属します",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "UI 記号アイコンはシステム内蔵の Segoe Fluent Icons フォントを使用、著作権は Microsoft Corporation",
         ["查看完整版权声明"] = "完全な著作権表示を見る",
         ["检查更新"] = "更新を確認",
@@ -243,6 +243,10 @@ internal static class LocalizationJa
 
         ["新建库 {0}"] = "新しいライブラリ {0}",
         ["未命名库"] = "無題のライブラリ",
-        ["新建文件夹 {0}"] = "新しいコレクション {0}"
+        ["新建文件夹 {0}"] = "新しいコレクション {0}",
+
+        ["点击视频打开详细页"] = "動画をクリックして詳細ページを開く",
+        ["播放"] = "再生",
+        ["文件不存在或已移动"] = "ファイルが見つからないか、移動された可能性があります"
     };
 }

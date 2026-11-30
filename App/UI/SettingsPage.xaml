@@ -132,12 +132,25 @@
 
       <TextBlock Text="{x:Bind L('媒体库')}" FontSize="14" FontFamily="{StaticResource AppUiFontBold}" FontWeight="Bold" Opacity="0.7" Margin="0,12,0,4" />
       <ToggleSwitch
+          x:Name="ClickDetailToggle"
+          Header="{x:Bind L('点击视频打开详细页')}"
+          OnContent=""
+          OffContent=""
+          Margin="0,0,0,4"
+          Toggled="ClickDetailToggle_Toggled" />
+      <ToggleSwitch
           x:Name="AutoPosterToggle"
           Header="{x:Bind L('自动联网查找海报')}"
           OnContent=""
           OffContent=""
           Margin="0,0,0,4"
           Toggled="AutoPosterToggle_Toggled" />
+      <TextBox
+          x:Name="TmdbKeyBox"
+          Header="{x:Bind L('TMDB API Key（可选，在 themoviedb.org 免费注册获取，填写后海报匹配更准）')}"
+          Width="400"
+          Margin="0,0,0,4"
+          TextChanged="TmdbKeyBox_TextChanged" />
 
       <TextBlock Text="{x:Bind L('缓存')}" FontSize="14" FontFamily="{StaticResource AppUiFontBold}" FontWeight="Bold" Opacity="0.7" Margin="0,12,0,4" />
       <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,4">
@@ -159,7 +172,7 @@
       <StackPanel Spacing="2" Margin="0,8,0,0">
         <TextBlock Text="{x:Bind L('界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改')}" FontSize="12" Opacity="0.5" TextWrapping="Wrap" />
         <TextBlock Text="{x:Bind L('解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）')}" FontSize="12" Opacity="0.5" TextWrapping="Wrap" />
-        <TextBlock Text="{x:Bind L('海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有')}" FontSize="12" Opacity="0.5" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind L('海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有')}" FontSize="12" Opacity="0.5" TextWrapping="Wrap" />
         <TextBlock Text="{x:Bind L('界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation')}" FontSize="12" Opacity="0.5" TextWrapping="Wrap" />
       </StackPanel>
       <Button Content="{x:Bind L('查看完整版权声明')}" Margin="0,10,0,0" Click="OpenNotices_Click" />

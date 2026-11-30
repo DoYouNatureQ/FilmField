@@ -1,0 +1,93 @@
+<Page
+    x:Class="FilmField.Views.VideoDetailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Grid Grid.Row="0" Margin="24,16,24,12">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <Button
+            x:Name="BackButton"
+            Padding="7,5,7,5"
+            Click="Back_Click"
+            ToolTipService.ToolTip="{x:Bind L('返回上一级')}">
+          <FontIcon Glyph="&#xE72B;" FontSize="13" />
+        </Button>
+        <TextBlock
+            x:Name="TitleText"
+            FontSize="20"
+            FontFamily="{StaticResource AppUiFontBold}" FontWeight="Bold"
+            TextTrimming="CharacterEllipsis"
+            MaxWidth="560" />
+      </StackPanel>
+    </Grid>
+
+    <ScrollViewer
+        Grid.Row="1"
+        Padding="0,0,0,24"
+        HorizontalScrollMode="Disabled"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+      <StackPanel MaxWidth="860" HorizontalAlignment="Left" Margin="24,4,24,0" Spacing="20">
+
+        <Grid ColumnSpacing="24">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <Border
+              x:Name="PosterBorder"
+              Grid.Column="0"
+              Width="212"
+              Height="318"
+              CornerRadius="10"
+              Background="{ThemeResource CardPlaceholderBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1">
+            <Grid>
+              <FontIcon Glyph="&#xE8B9;" FontSize="42" Opacity="0.22" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Image x:Name="PosterImage" Stretch="UniformToFill" Visibility="Collapsed" />
+            </Grid>
+          </Border>
+
+          <StackPanel Grid.Column="1" VerticalAlignment="Top" Spacing="14">
+            <TextBlock
+                x:Name="NameText"
+                FontSize="24"
+                FontFamily="{StaticResource AppUiFontBold}" FontWeight="Bold"
+                TextWrapping="Wrap" />
+            <TextBlock
+                x:Name="KindText"
+                FontSize="13"
+                Opacity="0.55" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button
+                  x:Name="PlayButton"
+                  Content="{x:Bind L('播放')}"
+                  Style="{StaticResource AccentButtonStyle}"
+                  Padding="22,7,22,7"
+                  Click="Play_Click" />
+              <Button
+                  x:Name="RenameButton"
+                  Content="{x:Bind L('重命名')}"
+                  Padding="16,7,16,7"
+                  Click="Rename_Click" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+
+        <Border
+            Height="1"
+            Background="#1A808080" />
+
+        <StackPanel x:Name="InfoRows" Spacing="9" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Page>

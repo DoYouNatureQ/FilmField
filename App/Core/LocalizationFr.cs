@@ -225,7 +225,7 @@ internal static class LocalizationFr
         ["FilmField 是纯本地播放器，不内置、不提供、不指向任何影片资源；播放内容均来自用户自己的本地文件，其著作权归原权利人所有"] = "FilmField est un lecteur purement local qui n'intègre, ne fournit ni ne pointe vers aucun contenu vidéo ; la lecture provient uniquement des fichiers locaux de l'utilisateur, dont les droits appartiennent à leurs titulaires",
         ["界面字体：HarmonyOS Sans SC © Huawei Device Co., Ltd.，依鸿蒙字体许可协议免费商用，原样打包未做修改"] = "Police de l'interface : HarmonyOS Sans SC © Huawei Device Co., Ltd., libre d'usage commercial selon la licence HarmonyOS, empaquetée sans modification",
         ["解码内核：LibVLC / FFmpeg（LGPL-2.1）· FFmpegInteropX（Apache 2.0）· Windows App SDK / Win2D（MIT）"] = "Décodage : LibVLC / FFmpeg (LGPL-2.1) · FFmpegInteropX (Apache 2.0) · Windows App SDK / Win2D (MIT)",
-        ["海报数据：IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Données d'affiches : IMDb / TVmaze / Bangumi, récupérées temporairement à la demande pour un affichage local ; les droits appartiennent aux plateformes et ayants droit respectifs",
+        ["海报数据：TMDB / IMDb / TVmaze / Bangumi，仅按用户请求临时获取缓存用于本地展示，版权归对应平台与权利人所有"] = "Données d'affiches : TMDB / IMDb / TVmaze / Bangumi, récupérées temporairement à la demande pour un affichage local ; les droits appartiennent aux plateformes et ayants droit respectifs",
         ["界面符号图标使用系统自带 Segoe Fluent Icons 字体，版权 Microsoft Corporation"] = "Les symboles de l'interface utilisent la police système Segoe Fluent Icons, © Microsoft Corporation",
         ["查看完整版权声明"] = "Afficher les mentions de droits complètes",
         ["检查更新"] = "Rechercher les mises à jour",
@@ -243,6 +243,10 @@ internal static class LocalizationFr
 
         ["新建库 {0}"] = "Nouvelle bibliothèque {0}",
         ["未命名库"] = "Bibliothèque sans nom",
-        ["新建文件夹 {0}"] = "Nouvelle collection {0}"
+        ["新建文件夹 {0}"] = "Nouvelle collection {0}",
+
+        ["点击视频打开详细页"] = "Ouvrir la page de détails au clic sur une vidéo",
+        ["播放"] = "Lire",
+        ["文件不存在或已移动"] = "Fichier introuvable ; il a peut-être été déplacé ou supprimé"
     };
 }

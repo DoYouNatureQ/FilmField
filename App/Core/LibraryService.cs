@@ -247,6 +247,10 @@ public sealed class LibraryService
         public Dictionary<string, string> Names { get; set; } = [];
         public Dictionary<string, string> Posters { get; set; } = [];
         public List<string> PosterMisses { get; set; } = [];
+        public string? ViewLibraryId { get; set; }
+        public string? ViewFolder { get; set; }
+        public string? ViewCollectionId { get; set; }
+        public bool ViewEntered { get; set; }
     }
 
     private sealed class LegacyStore
@@ -276,6 +280,37 @@ public sealed class LibraryService
     private LibraryService()
     {
         Active = _store.Libraries[0];
+        RestoreView();
+    }
+
+    public void SaveView()
+    {
+        _store.ViewLibraryId = Active.Id;
+        _store.ViewFolder = CurrentFolder;
+        _store.ViewCollectionId = CurrentCollection?.Id;
+        _store.ViewEntered = _entered;
+        Save(_store);
+    }
+
+    private void RestoreView()
+    {
+        var library = Find(_store.ViewLibraryId);
+        if (library is null)
+        {
+            return;
+        }
+        Active = library;
+        _entered = _store.ViewEntered && ReferenceEquals(library, Home);
+        if (_store.ViewFolder is { } folder &&
+            Directory.Exists(folder) &&
+            EntryRootOf(folder) is not null)
+        {
+            CurrentFolder = folder;
+        }
+        if (_store.ViewCollectionId is { } id)
+        {
+            CurrentCollection = Active.Collections.FirstOrDefault(c => c.Id == id);
+        }
     }
 
     private static LibraryStore Load()
@@ -375,6 +410,7 @@ public sealed class LibraryService
             CurrentFolder = null;
             CurrentCollection = null;
             _entered = false;
+            SaveView();
         }
         return Active;
     }
@@ -390,6 +426,7 @@ public sealed class LibraryService
         CurrentFolder = null;
         CurrentCollection = null;
         _entered = true;
+        SaveView();
     }
 
     public bool OpenFolder(string path)
@@ -408,6 +445,7 @@ public sealed class LibraryService
         }
         CurrentFolder = path;
         CurrentCollection = null;
+        SaveView();
         return true;
     }
 
@@ -419,6 +457,7 @@ public sealed class LibraryService
             return false;
         }
         CurrentCollection = collection;
+        SaveView();
         return true;
     }
 
@@ -427,6 +466,7 @@ public sealed class LibraryService
         if (CurrentCollection is not null)
         {
             CurrentCollection = null;
+            SaveView();
             return true;
         }
         if (CurrentFolder is null)
@@ -434,6 +474,7 @@ public sealed class LibraryService
             if (ReferenceEquals(Active, Home) && _entered)
             {
                 _entered = false;
+                SaveView();
                 return true;
             }
             return false;
@@ -442,10 +483,12 @@ public sealed class LibraryService
         if (root is null || root.Equals(CurrentFolder, StringComparison.OrdinalIgnoreCase))
         {
             CurrentFolder = null;
+            SaveView();
             return true;
         }
         var parent = Path.GetDirectoryName(CurrentFolder);
         CurrentFolder = string.IsNullOrEmpty(parent) ? null : parent;
+        SaveView();
         return true;
     }
 
@@ -454,6 +497,7 @@ public sealed class LibraryService
         CurrentFolder = null;
         CurrentCollection = null;
         _entered = false;
+        SaveView();
     }
 
     public int SortOf(string key) =>
@@ -742,6 +786,56 @@ public sealed class LibraryService
 
     public string DisplayNameOf(string path) =>
         CustomNameOf(path) ?? Path.GetFileNameWithoutExtension(path);
+
+    public LibraryEntry EntryOf(string path)
+    {
+        var entry = Entries.FirstOrDefault(e =>
+            e.IsVideo && e.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        if (entry is not null)
+        {
+            return entry;
+        }
+        var full = Path.GetFullPath(path);
+        entry = Entries.FirstOrDefault(e =>
+            e.IsVideo && e.Path.Equals(full, StringComparison.OrdinalIgnoreCase));
+        if (entry is not null)
+        {
+            return entry;
+        }
+        HistoryRecord? record = null;
+        foreach (var library in Libraries)
+        {
+            if (library.History.TryGetValue(path, out var found) ||
+                library.History.TryGetValue(full, out found))
+            {
+                record = found;
+                break;
+            }
+        }
+        long size = 0;
+        try
+        {
+            size = new FileInfo(path).Length;
+        }
+        catch
+        {
+        }
+        var ratio = record is not null && record.DurationSeconds > 1 &&
+            SettingsService.Current.ResumePositions.TryGetValue(path, out var position)
+            ? Math.Clamp(position / record.DurationSeconds, 0, 1)
+            : 0.0;
+        return new LibraryEntry
+        {
+            Path = path,
+            Name = DisplayNameOf(path),
+            Kind = LibraryEntryKind.Video,
+            SizeBytes = size,
+            LastPlayed = record?.LastPlayed ?? DateTime.MinValue,
+            PlayCount = record?.PlayCount ?? 0,
+            DurationSeconds = record?.DurationSeconds ?? 0,
+            ProgressRatio = ratio
+        };
+    }
 
     private static string DefaultName(string path) =>
         Directory.Exists(path) ? FolderName(path) : Path.GetFileNameWithoutExtension(path);
@@ -1393,6 +1487,8 @@ public sealed class LibraryService
         _store.Libraries.FirstOrDefault(l =>
             !l.Hidden.Contains(path, StringComparer.OrdinalIgnoreCase) &&
             (l.Files.Contains(path, StringComparer.OrdinalIgnoreCase) || l.Folders.Any(f => IsUnder(path, f))));
+
+    public bool IsKnown(string path) => OwnerOf(path) is not null;
 
     private static bool IsUnder(string path, string folder)
     {

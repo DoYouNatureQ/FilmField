@@ -78,7 +78,7 @@ FilmField 是一款现代化的本地视频播放器，旨在将你的视频收�
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) — MIT，WinUI 3 应用框架
 - [Win2D](https://github.com/microsoft/Win2D) — MIT，自绘画面渲染
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/) — 界面字体
-- 海报数据来自 [IMDb](https://www.imdb.com)、[TVmaze](https://www.tvmaze.com)、[Bangumi](https://bgm.tv)
+- 海报数据来自 [TMDB](https://www.themoviedb.org)（需用户自备免费 API Key）、[IMDb](https://www.imdb.com)、[TVmaze](https://www.tvmaze.com)、[Bangumi](https://bgm.tv)
 
 完整的第三方组件版权信息见 [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md)。
 
