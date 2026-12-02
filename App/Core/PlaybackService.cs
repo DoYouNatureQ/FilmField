@@ -11,6 +11,7 @@ public sealed class PlaybackService : IDisposable
     public static PlaybackService Instance { get; } = new();
 
     private readonly object _engineGate = new();
+    private Task? _engineTask;
     private LibVLC? _libvlc;
     private LibVLCSharp.Shared.MediaPlayer? _player;
     private double _pendingVolume = 1.0;
@@ -39,60 +40,52 @@ public sealed class PlaybackService : IDisposable
     {
     }
 
-    public void Prepare()
+    public Task Prepare()
     {
-        EnsureEngine();
-    }
-
-    private void EnsureEngine()
-    {
-        if (_player is not null)
-        {
-            return;
-        }
         lock (_engineGate)
         {
-            if (_player is not null)
-            {
-                return;
-            }
-            var nativeDir = Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64");
-            Core.Initialize(nativeDir);
-            var pluginDir = Path.Combine(nativeDir, "plugins");
-            _libvlc = new LibVLC(
-                $"--plugin-path={pluginDir}",
-                "--no-video-title-show",
-                "--no-sub-autodetect-file",
-                "--avcodec-hw=none");
-            _player = new LibVLCSharp.Shared.MediaPlayer(_libvlc);
-
-            _player.Playing += (_, _) =>
-            {
-                if (!_openedNotified)
-                {
-                    _openedNotified = true;
-                    MediaOpened?.Invoke();
-                }
-                StateChanged?.Invoke(MediaPlaybackState.Playing);
-            };
-            _player.Paused += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Paused);
-            _player.Stopped += (_, _) => StateChanged?.Invoke(MediaPlaybackState.None);
-            _player.Opening += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Opening);
-            _player.Buffering += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Buffering);
-            _player.EndReached += (_, _) =>
-            {
-                _mediaEnded = true;
-                MediaEnded?.Invoke();
-            };
-            _player.EncounteredError += (_, _) => MediaFailed?.Invoke("播放失败");
-
-            _player.SetVideoFormatCallbacks(VideoFormatCb, VideoCleanupCb);
-            _player.SetVideoCallbacks(VideoLockCb, VideoUnlockCb, VideoDisplayCb);
-
-            _player.Volume = (int)Math.Clamp(Math.Round(_pendingVolume * 100), 0, 200);
-            _player.Mute = _pendingMuted;
-            _player.SetRate((float)Math.Clamp(_pendingRate, 0.25, 3.0));
+            return _engineTask ??= Task.Run(InitializeEngine);
         }
+    }
+
+    private void InitializeEngine()
+    {
+        var nativeDir = Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64");
+        Core.Initialize(nativeDir);
+        var pluginDir = Path.Combine(nativeDir, "plugins");
+        _libvlc = new LibVLC(
+            $"--plugin-path={pluginDir}",
+            "--no-video-title-show",
+            "--no-sub-autodetect-file",
+            "--avcodec-hw=none");
+        _player = new LibVLCSharp.Shared.MediaPlayer(_libvlc);
+
+        _player.Playing += (_, _) =>
+        {
+            if (!_openedNotified)
+            {
+                _openedNotified = true;
+                MediaOpened?.Invoke();
+            }
+            StateChanged?.Invoke(MediaPlaybackState.Playing);
+        };
+        _player.Paused += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Paused);
+        _player.Stopped += (_, _) => StateChanged?.Invoke(MediaPlaybackState.None);
+        _player.Opening += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Opening);
+        _player.Buffering += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Buffering);
+        _player.EndReached += (_, _) =>
+        {
+            _mediaEnded = true;
+            MediaEnded?.Invoke();
+        };
+        _player.EncounteredError += (_, _) => MediaFailed?.Invoke("播放失败");
+
+        _player.SetVideoFormatCallbacks(VideoFormatCb, VideoCleanupCb);
+        _player.SetVideoCallbacks(VideoLockCb, VideoUnlockCb, VideoDisplayCb);
+
+        _player.Volume = (int)Math.Clamp(Math.Round(_pendingVolume * 100), 0, 200);
+        _player.Mute = _pendingMuted;
+        _player.SetRate((float)Math.Clamp(_pendingRate, 0.25, 3.0));
     }
 
     public string? CurrentPath => _currentPath;
@@ -172,9 +165,9 @@ public sealed class PlaybackService : IDisposable
 
     public bool IsPlaying => _playRequested;
 
-    public void Open(string path)
+    public async Task Open(string path)
     {
-        EnsureEngine();
+        await Prepare();
         _openedNotified = false;
         _mediaEnded = false;
         _currentPath = path;

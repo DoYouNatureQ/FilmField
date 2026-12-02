@@ -19,10 +19,11 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        BackgroundPowerService.Apply();
         _mainWindow = new MainWindow(GetLaunchVideos());
+        _ = PlaybackService.Instance.Prepare();
         UpdateChecker.StartBackgroundCheck();
         _mainWindow.Activate();
-        _ = Task.Run(PlaybackService.Instance.Prepare);
     }
 
     private static string[] GetLaunchVideos()

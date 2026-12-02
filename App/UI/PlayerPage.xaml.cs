@@ -247,7 +247,8 @@ public sealed partial class PlayerPage : Page
     private async Task RestorePlaybackAsync()
     {
         if (_suppressRestore ||
-            (MainWindow.Instance is { } main && (main.HasLaunchVideo || main.HasPendingLaunch)))
+            (MainWindow.Instance is { } main &&
+             (main.HasLaunchVideo || main.HasPendingLaunch || main.SuppressPlayerRestore)))
         {
             return;
         }
@@ -356,7 +357,11 @@ public sealed partial class PlayerPage : Page
             }
             else
             {
-                Playback.Open(file.Path);
+                await Playback.Open(file.Path);
+                if (gen != _loadGen)
+                {
+                    return;
+                }
                 SyncVideoVisibility();
                 PrepareResumePosition(file);
                 if (autoplay)

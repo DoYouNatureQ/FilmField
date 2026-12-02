@@ -37,6 +37,8 @@ public sealed partial class MainWindow : Window
 
     public bool HasLaunchVideo { get; }
 
+    public bool SuppressPlayerRestore { get; private set; }
+
     public bool IsWindowMaximized =>
         AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
 
@@ -747,13 +749,21 @@ public sealed partial class MainWindow : Window
         }
 
         var index = files.FindIndex(f => f.Path.Equals(target, StringComparison.OrdinalIgnoreCase));
-        if (ContentFrame.Content is not PlayerPage)
+        SuppressPlayerRestore = true;
+        try
         {
-            ContentFrame.Navigate(typeof(PlayerPage));
+            if (ContentFrame.Content is not PlayerPage)
+            {
+                ContentFrame.Navigate(typeof(PlayerPage));
+            }
+            if (ContentFrame.Content is PlayerPage page)
+            {
+                await page.LoadFilesAsync(files, startIndex: Math.Max(index, 0));
+            }
         }
-        if (ContentFrame.Content is PlayerPage page)
+        finally
         {
-            await page.LoadFilesAsync(files, startIndex: Math.Max(index, 0));
+            SuppressPlayerRestore = false;
         }
     }
 

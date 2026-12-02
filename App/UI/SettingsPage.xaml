@@ -43,7 +43,6 @@
           OffContent=""
           Margin="0,0,0,4"
           Toggled="UpdateToggle_Toggled" />
-
       <TextBlock Text="{x:Bind L('外观')}" FontSize="14" FontFamily="{StaticResource AppUiFontBold}" FontWeight="Bold" Opacity="0.7" Margin="0,8,0,4" />
       <ComboBox
           x:Name="ThemeCombo"
