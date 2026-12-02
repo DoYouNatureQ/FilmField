@@ -21,7 +21,9 @@ public sealed class PlaybackService : IDisposable
     private bool _playRequested;
     private bool _mediaEnded;
     private string? _currentPath;
-    private byte[]? _frameBytes;
+    private byte[]? _outA;
+    private byte[]? _outB;
+    private bool _outFlip;
     private IntPtr _framePtr;
     private int _frameWidth;
     private int _frameHeight;
@@ -291,6 +293,7 @@ public sealed class PlaybackService : IDisposable
     private uint VideoFormatCb(
         ref IntPtr opaque, IntPtr chroma, ref uint width, ref uint height, ref uint pitches, ref uint lines)
     {
+        PerformanceGuard.LockHotModules();
         var fourcc = Encoding.ASCII.GetBytes("RV32");
         Marshal.Copy(fourcc, 0, chroma, 4);
         var pitch = width * 4;
@@ -299,7 +302,10 @@ public sealed class PlaybackService : IDisposable
 
         _frameWidth = (int)width;
         _frameHeight = (int)height;
-        _frameBytes = new byte[pitch * height];
+        var size = (int)(pitch * height);
+        _outA = new byte[size];
+        _outB = new byte[size];
+        _outFlip = false;
         if (_framePtr != IntPtr.Zero)
         {
             Marshal.FreeHGlobal(_framePtr);
@@ -330,12 +336,14 @@ public sealed class PlaybackService : IDisposable
 
     private void VideoDisplayCb(IntPtr opaque, IntPtr picture)
     {
-        if (_framePtr == IntPtr.Zero || _frameBytes is null)
+        if (_framePtr == IntPtr.Zero || _outA is null || _outB is null)
         {
             return;
         }
-        Marshal.Copy(_framePtr, _frameBytes, 0, _frameBytes.Length);
-        VideoFrameArrived?.Invoke(_frameBytes, _frameWidth, _frameHeight);
+        var buffer = _outFlip ? _outB : _outA;
+        Marshal.Copy(_framePtr, buffer, 0, buffer.Length);
+        _outFlip = !_outFlip;
+        VideoFrameArrived?.Invoke(buffer, _frameWidth, _frameHeight);
     }
 
     public void Dispose()

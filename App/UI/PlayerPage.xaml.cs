@@ -117,13 +117,11 @@ public sealed partial class PlayerPage : Page
     private CompositionGeometricClip? _videoClip;
     private CompositionRoundedRectangleGeometry? _videoClipGeometry;
     private readonly object _videoFrameGate = new();
-    private byte[]? _videoBufferA;
-    private byte[]? _videoBufferB;
     private byte[]? _videoReadyFrame;
-    private bool _videoWriteA = true;
     private int _videoFrameWidth;
     private int _videoFrameHeight;
     private int _videoDrawPosted;
+    private int _barFrameTick;
 
     private long _lastPointerMoveTick;
 
@@ -824,29 +822,9 @@ public sealed partial class PlayerPage : Page
         {
             return;
         }
-        var need = width * height * 4;
         lock (_videoFrameGate)
         {
-            if (_videoWriteA)
-            {
-                if (_videoBufferA is null || _videoBufferA.Length != need)
-                {
-                    _videoBufferA = new byte[need];
-                }
-                System.Buffer.BlockCopy(data, 0, _videoBufferA, 0, Math.Min(need, data.Length));
-                _videoReadyFrame = _videoBufferA;
-                _videoWriteA = false;
-            }
-            else
-            {
-                if (_videoBufferB is null || _videoBufferB.Length != need)
-                {
-                    _videoBufferB = new byte[need];
-                }
-                System.Buffer.BlockCopy(data, 0, _videoBufferB, 0, Math.Min(need, data.Length));
-                _videoReadyFrame = _videoBufferB;
-                _videoWriteA = true;
-            }
+            _videoReadyFrame = data;
             _videoFrameWidth = width;
             _videoFrameHeight = height;
         }
@@ -944,7 +922,8 @@ public sealed partial class PlayerPage : Page
                 {
                     HideSwitchCoverInstant();
                 }
-                if (_overlayShown && _barSampleSurface is not null && _barCanvasDevice is not null)
+                _barFrameTick++;
+                if (_overlayShown && _barSampleSurface is not null && _barCanvasDevice is not null && _barFrameTick % 12 == 0)
                 {
                     using var barSession = CanvasComposition.CreateDrawingSession(_barSampleSurface);
                     barSession.Clear(Colors.Transparent);
@@ -964,10 +943,10 @@ public sealed partial class PlayerPage : Page
     private static Windows.Foundation.Rect DetectContentBox(byte[] frame, int width, int height)
     {
         int x0 = width, y0 = height, x1 = -1, y1 = -1;
-        for (int y = 0; y < height; y += 2)
+        for (int y = 0; y < height; y += 4)
         {
             int row = y * width * 4;
-            for (int x = 0; x < width; x += 2)
+            for (int x = 0; x < width; x += 4)
             {
                 int i = row + x * 4;
                 if (frame[i] > 16 || frame[i + 1] > 16 || frame[i + 2] > 16)
@@ -983,8 +962,8 @@ public sealed partial class PlayerPage : Page
         {
             return Windows.Foundation.Rect.Empty;
         }
-        var boxWidth = x1 - x0 + 2;
-        var boxHeight = y1 - y0 + 2;
+        var boxWidth = x1 - x0 + 4;
+        var boxHeight = y1 - y0 + 4;
         if (boxWidth < width * 0.85 && boxHeight < height * 0.85)
         {
             return Windows.Foundation.Rect.Empty;
@@ -1172,8 +1151,6 @@ public sealed partial class PlayerPage : Page
         lock (_videoFrameGate)
         {
             _videoReadyFrame = null;
-            _videoBufferA = null;
-            _videoBufferB = null;
         }
     }
 
