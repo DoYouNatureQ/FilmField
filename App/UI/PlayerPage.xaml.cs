@@ -122,6 +122,7 @@ public sealed partial class PlayerPage : Page
     private int _videoFrameHeight;
     private int _videoDrawPosted;
     private int _barFrameTick;
+    private bool _barSampleDirty = true;
 
     private long _lastPointerMoveTick;
 
@@ -379,6 +380,7 @@ public sealed partial class PlayerPage : Page
                 }
             }
             SyncPlayState();
+            _barSampleDirty = true;
             EnsureBarSampleBrush();
             if (_barBlurVisual is not null && _barSampleEffectBrush is not null)
             {
@@ -798,6 +800,82 @@ public sealed partial class PlayerPage : Page
         }
     }
 
+    private static bool IsFrameUsable(byte[]? frame, int width, int height)
+    {
+        if (frame is null || width <= 0 || height <= 0 || (long)width * height * 4 > frame.Length)
+        {
+            return false;
+        }
+        int rowStep = Math.Max(1, height / 16);
+        int colStep = Math.Max(4, width / 16 / 4 * 4);
+        for (int y = 0; y < height; y += rowStep)
+        {
+            int row = y * width * 4;
+            for (int x = 0; x < width; x += colStep)
+            {
+                int i = row + x * 4;
+                if (frame[i] != 0 || frame[i + 1] != 0 || frame[i + 2] != 0 || frame[i + 3] != 0)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void RefreshBarSampleFromReadyFrame()
+    {
+        if (_barSampleSurface is null || _videoCanvasDevice is null)
+        {
+            return;
+        }
+        byte[]? frame;
+        int width;
+        int height;
+        lock (_videoFrameGate)
+        {
+            frame = _videoReadyFrame;
+            width = _videoFrameWidth;
+            height = _videoFrameHeight;
+        }
+        if (!IsFrameUsable(frame, width, height))
+        {
+            ClearBarSampleSurface();
+            return;
+        }
+        try
+        {
+            using var bitmap = CanvasBitmap.CreateFromBytes(
+                _videoCanvasDevice, frame!, width, height,
+                Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized, width * 4);
+            using var barSession = CanvasComposition.CreateDrawingSession(_barSampleSurface);
+            barSession.Clear(Colors.Transparent);
+            barSession.DrawImage(bitmap, new Windows.Foundation.Rect(0, 0, BarSampleWidth, BarSampleHeight));
+            _barSampleDirty = false;
+        }
+        catch
+        {
+            ClearBarSampleSurface();
+        }
+    }
+
+    private void ClearBarSampleSurface()
+    {
+        if (_barSampleSurface is null)
+        {
+            return;
+        }
+        try
+        {
+            using var session = CanvasComposition.CreateDrawingSession(_barSampleSurface);
+            session.Clear(Colors.Transparent);
+        }
+        catch
+        {
+        }
+        _barSampleDirty = true;
+    }
+
     private void DisposeBarSampler()
     {
         _barSampleSurfaceBrush?.Dispose();
@@ -819,6 +897,7 @@ public sealed partial class PlayerPage : Page
         _barGraphicsDevice?.Dispose();
         _barGraphicsDevice = null;
         _barCanvasDevice = null;
+        _barSampleDirty = true;
     }
 
     private void OnVideoFrameArrived(byte[] data, int width, int height)
@@ -847,6 +926,15 @@ public sealed partial class PlayerPage : Page
         }
         DispatcherQueue.TryEnqueue(() =>
         {
+            lock (_videoFrameGate)
+            {
+                if (_videoFrameWidth != width || _videoFrameHeight != height)
+                {
+                    _videoReadyFrame = null;
+                }
+            }
+            _barSampleDirty = true;
+            ClearBarSampleSurface();
             if (_videoSurface is null)
             {
                 return;
@@ -928,11 +1016,21 @@ public sealed partial class PlayerPage : Page
                     HideSwitchCoverInstant();
                 }
                 _barFrameTick++;
-                if (_overlayShown && _barSampleSurface is not null && _barCanvasDevice is not null && _barFrameTick % 12 == 0)
+                if (_overlayShown && _barSampleSurface is not null &&
+                    (_barSampleDirty || _barFrameTick % 12 == 0) &&
+                    IsFrameUsable(frame, width, height))
                 {
-                    using var barSession = CanvasComposition.CreateDrawingSession(_barSampleSurface);
-                    barSession.Clear(Colors.Transparent);
-                    barSession.DrawImage(bitmap, new Windows.Foundation.Rect(0, 0, BarSampleWidth, BarSampleHeight));
+                    try
+                    {
+                        using var barSession = CanvasComposition.CreateDrawingSession(_barSampleSurface);
+                        barSession.Clear(Colors.Transparent);
+                        barSession.DrawImage(bitmap, new Windows.Foundation.Rect(0, 0, BarSampleWidth, BarSampleHeight));
+                        _barSampleDirty = false;
+                    }
+                    catch
+                    {
+                        _barSampleDirty = true;
+                    }
                 }
             }
             catch
@@ -2342,6 +2440,10 @@ public sealed partial class PlayerPage : Page
         {
             _overlayShown = true;
             TitleHost.IsHitTestVisible = true;
+            if (_barSampleDirty)
+            {
+                RefreshBarSampleFromReadyFrame();
+            }
             FadeTo(OverlayHost, 1);
             FadeTo(BarGlassHost, 1);
             if (TitleHost.Visibility == Visibility.Visible)
@@ -2364,6 +2466,7 @@ public sealed partial class PlayerPage : Page
         if (_overlayShown)
         {
             _overlayShown = false;
+            _barSampleDirty = true;
             TitleHost.IsHitTestVisible = false;
             FadeTo(OverlayHost, 0);
             FadeTo(BarGlassHost, 0);
