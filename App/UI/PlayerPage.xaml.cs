@@ -50,6 +50,7 @@ public sealed partial class PlayerPage : Page
     private double _seekAnchorValue;
     private bool _resumeAfterSeek;
     private bool _suppressRestore;
+    private bool _pauseWhenFrameReady;
     private string[]? _previewFrames;
     private BitmapImage?[]? _previewBitmaps;
     private int _previewFrameIndex = -1;
@@ -313,6 +314,7 @@ public sealed partial class PlayerPage : Page
     private async Task PlayCurrentAsync(bool autoplay = true)
     {
         var gen = ++_loadGen;
+        _pauseWhenFrameReady = false;
         var file = Playlist.Current;
         if (file is null)
         {
@@ -369,14 +371,10 @@ public sealed partial class PlayerPage : Page
                 {
                     Playback.Play();
                 }
-                else
-                {
-                    Playback.Pause();
-                }
                 var resume = _pendingResumeSeconds;
-                if (!autoplay && resume is { } seconds)
+                if (!autoplay)
                 {
-                    _ = ApplyResumeWhenReadyAsync(gen, seconds);
+                    _ = ApplyResumeWhenReadyAsync(gen, resume);
                 }
             }
             SyncPlayState();
@@ -441,7 +439,11 @@ public sealed partial class PlayerPage : Page
 
     private void OnPlaylistQueueChanged()
     {
-        DispatcherQueue.TryEnqueue(RefreshTransportButtons);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            SyncVideoVisibility();
+            RefreshTransportButtons();
+        });
     }
 
     private void OnPlaybackStateChanged(MediaPlaybackState state)
@@ -516,7 +518,7 @@ public sealed partial class PlayerPage : Page
 
     private void SyncVideoVisibility()
     {
-        var hasMedia = Playback.HasMedia;
+        var hasMedia = Playlist.Count > 0;
         EmptyHint.Visibility = hasMedia ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -531,7 +533,7 @@ public sealed partial class PlayerPage : Page
         _pendingResumeSeconds = seconds;
     }
 
-    private async Task ApplyResumeWhenReadyAsync(int gen, double seconds)
+    private async Task ApplyResumeWhenReadyAsync(int gen, double? seconds)
     {
         for (var i = 0; i < 100; i++)
         {
@@ -546,11 +548,12 @@ public sealed partial class PlayerPage : Page
             {
                 continue;
             }
-            if (seconds > 5 && seconds < duration.TotalSeconds * 0.95)
+            if (seconds is { } value && value > 5 && value < duration.TotalSeconds * 0.95)
             {
-                Playback.Seek(TimeSpan.FromSeconds(seconds));
+                Playback.Seek(TimeSpan.FromSeconds(value));
                 UpdatePositionUI();
             }
+            _pauseWhenFrameReady = true;
             return;
         }
     }
@@ -1040,6 +1043,12 @@ public sealed partial class PlayerPage : Page
         if (layoutDirty)
         {
             UpdateVideoLayout();
+        }
+        if (_pauseWhenFrameReady)
+        {
+            _pauseWhenFrameReady = false;
+            Playback.Pause();
+            SyncPlayState();
         }
     }
 

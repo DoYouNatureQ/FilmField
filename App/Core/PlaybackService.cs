@@ -12,6 +12,7 @@ public sealed class PlaybackService : IDisposable
 
     private readonly object _engineGate = new();
     private Task? _engineTask;
+    private long _openSeq;
     private LibVLC? _libvlc;
     private LibVLCSharp.Shared.MediaPlayer? _player;
     private double _pendingVolume = 1.0;
@@ -167,7 +168,12 @@ public sealed class PlaybackService : IDisposable
 
     public async Task Open(string path)
     {
+        var seq = Interlocked.Increment(ref _openSeq);
         await Prepare();
+        if (seq != Volatile.Read(ref _openSeq))
+        {
+            return;
+        }
         _openedNotified = false;
         _mediaEnded = false;
         _currentPath = path;
