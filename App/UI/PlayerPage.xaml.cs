@@ -50,7 +50,6 @@ public sealed partial class PlayerPage : Page
     private double _seekAnchorValue;
     private bool _resumeAfterSeek;
     private bool _suppressRestore;
-    private bool _pauseWhenFrameReady;
     private string[]? _previewFrames;
     private BitmapImage?[]? _previewBitmaps;
     private int _previewFrameIndex = -1;
@@ -246,25 +245,35 @@ public sealed partial class PlayerPage : Page
         _ = RestorePlaybackAsync();
     }
 
+    private static void PDiag(string message)
+    {
+        DiagLog.Write($"PAGE {message}");
+    }
+
     private async Task RestorePlaybackAsync()
     {
+        PDiag($"RestorePlayback enter suppress={_suppressRestore} listCount={Playlist.Count}");
         if (_suppressRestore ||
             (MainWindow.Instance is { } main &&
              (main.HasLaunchVideo || main.HasPendingLaunch || main.SuppressPlayerRestore)))
         {
+            PDiag("RestorePlayback early return");
             return;
         }
         try
         {
-            if (await Playlist.RestoreAsync())
+            var restored = await Playlist.RestoreAsync();
+            PDiag($"RestoreAsync result={restored} count={Playlist.Count}");
+            if (restored)
             {
                 _suppressRestore = true;
                 await PlayCurrentAsync(false);
                 return;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            PDiag($"RestoreAsync EX {ex.Message}");
         }
         await TryRestoreLastFileAsync();
     }
@@ -314,8 +323,8 @@ public sealed partial class PlayerPage : Page
     private async Task PlayCurrentAsync(bool autoplay = true)
     {
         var gen = ++_loadGen;
-        _pauseWhenFrameReady = false;
         var file = Playlist.Current;
+        PDiag($"PlayCurrent gen={gen} autoplay={autoplay} file={file?.Path}");
         if (file is null)
         {
             return;
@@ -361,8 +370,10 @@ public sealed partial class PlayerPage : Page
             else
             {
                 await Playback.Open(file.Path);
+                PDiag($"PlayCurrent gen={gen} after Open loadGen={_loadGen}");
                 if (gen != _loadGen)
                 {
+                    PDiag($"PlayCurrent gen={gen} STALE skip");
                     return;
                 }
                 SyncVideoVisibility();
@@ -461,6 +472,7 @@ public sealed partial class PlayerPage : Page
 
     private void OnMediaOpened()
     {
+        PDiag("OnMediaOpened");
         DispatcherQueue.TryEnqueue(() =>
         {
             _contentBox = Windows.Foundation.Rect.Empty;
@@ -542,6 +554,12 @@ public sealed partial class PlayerPage : Page
             {
                 return;
             }
+            if (_pendingResumeSeconds is null)
+            {
+                PDiag($"ApplyResumeWhenReady gen={gen} skipped, consumed by OnMediaOpened");
+                return;
+            }
+            _pendingResumeSeconds = null;
             var duration = Playback.Duration;
             if (duration.TotalSeconds <= 5 ||
                 Playback.State is not (MediaPlaybackState.Paused or MediaPlaybackState.Playing))
@@ -550,10 +568,15 @@ public sealed partial class PlayerPage : Page
             }
             if (seconds is { } value && value > 5 && value < duration.TotalSeconds * 0.95)
             {
+                PDiag($"ApplyResumeWhenReady SEEK to {value:F1}s gen={gen} state={Playback.State}");
                 Playback.Seek(TimeSpan.FromSeconds(value));
+                PDiag($"ApplyResumeWhenReady after seek pos={Playback.Position.TotalSeconds:F1}s state={Playback.State}");
                 UpdatePositionUI();
             }
-            _pauseWhenFrameReady = true;
+            else
+            {
+                PDiag($"ApplyResumeWhenReady NO SEEK seconds={seconds} duration={duration.TotalSeconds:F1} state={Playback.State}");
+            }
             return;
         }
     }
@@ -565,11 +588,13 @@ public sealed partial class PlayerPage : Page
         {
             return;
         }
-        _pendingResumeSeconds = null;
         var duration = Playback.Duration;
+        PDiag($"ApplyPendingResume seconds={seconds} duration={duration.TotalSeconds:F1} state={Playback.State}");
         if (duration.TotalSeconds > 0 && seconds > 5 && seconds < duration.TotalSeconds * 0.95)
         {
+            _pendingResumeSeconds = null;
             Playback.Seek(TimeSpan.FromSeconds(seconds));
+            PDiag($"ApplyPendingResume after seek pos={Playback.Position.TotalSeconds:F1}s state={Playback.State}");
             UpdatePositionUI();
         }
     }
@@ -948,10 +973,12 @@ public sealed partial class PlayerPage : Page
             try
             {
                 _videoSurface.Resize(new Windows.Graphics.SizeInt32(width, height));
+                PDiag($"OnVideoSizeChanged resize {width}x{height} host={VideoHost.ActualWidth:.0}x{VideoHost.ActualHeight:.0}");
                 UpdateVideoLayout();
             }
-            catch
+            catch (Exception ex)
             {
+                PDiag($"OnVideoSizeChanged EX {ex.Message}");
             }
         });
     }
@@ -977,6 +1004,7 @@ public sealed partial class PlayerPage : Page
         Interlocked.Exchange(ref _videoDrawPosted, 0);
         if (_videoCanvasDevice is null || _videoSurface is null)
         {
+            PDiag("DrawVideoFrame SKIP null device/surface");
             return;
         }
         bool layoutDirty = false;
@@ -1036,19 +1064,14 @@ public sealed partial class PlayerPage : Page
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                PDiag($"DrawVideoFrame DRAW EX {ex.GetType().Name}: {ex.Message}");
             }
         }
         if (layoutDirty)
         {
             UpdateVideoLayout();
-        }
-        if (_pauseWhenFrameReady)
-        {
-            _pauseWhenFrameReady = false;
-            Playback.Pause();
-            SyncPlayState();
         }
     }
 
@@ -1138,6 +1161,7 @@ public sealed partial class PlayerPage : Page
     {
         if (_videoVisual is null || _videoBrush is null || _videoSurface is null)
         {
+            PDiag("UpdateVideoLayout SKIP null visual/brush/surface");
             return;
         }
         double vw = VideoHost.ActualWidth;

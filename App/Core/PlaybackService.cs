@@ -29,6 +29,10 @@ public sealed class PlaybackService : IDisposable
     private IntPtr _framePtr;
     private int _frameWidth;
     private int _frameHeight;
+    internal static void Diag(string message)
+    {
+        DiagLog.Write(message);
+    }
 
     public event Action<MediaPlaybackState>? StateChanged;
     public event Action? MediaOpened;
@@ -45,24 +49,30 @@ public sealed class PlaybackService : IDisposable
     {
         lock (_engineGate)
         {
+            Diag($"Prepare enter, task={( _engineTask is null ? "new" : "existing" )}");
             return _engineTask ??= Task.Run(InitializeEngine);
         }
     }
 
     private void InitializeEngine()
     {
+        Diag("Init begin");
         var nativeDir = Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64");
         Core.Initialize(nativeDir);
+        Diag("Core.Initialize done");
         var pluginDir = Path.Combine(nativeDir, "plugins");
         _libvlc = new LibVLC(
             $"--plugin-path={pluginDir}",
             "--no-video-title-show",
             "--no-sub-autodetect-file",
             "--avcodec-hw=none");
+        Diag("LibVLC created");
         _player = new LibVLCSharp.Shared.MediaPlayer(_libvlc);
+        Diag("MediaPlayer created");
 
         _player.Playing += (_, _) =>
         {
+            Diag("VLC event Playing");
             if (!_openedNotified)
             {
                 _openedNotified = true;
@@ -70,16 +80,33 @@ public sealed class PlaybackService : IDisposable
             }
             StateChanged?.Invoke(MediaPlaybackState.Playing);
         };
-        _player.Paused += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Paused);
-        _player.Stopped += (_, _) => StateChanged?.Invoke(MediaPlaybackState.None);
-        _player.Opening += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Opening);
+        _player.Paused += (_, _) =>
+        {
+            Diag("VLC event Paused");
+            StateChanged?.Invoke(MediaPlaybackState.Paused);
+        };
+        _player.Stopped += (_, _) =>
+        {
+            Diag("VLC event Stopped");
+            StateChanged?.Invoke(MediaPlaybackState.None);
+        };
+        _player.Opening += (_, _) =>
+        {
+            Diag("VLC event Opening");
+            StateChanged?.Invoke(MediaPlaybackState.Opening);
+        };
         _player.Buffering += (_, _) => StateChanged?.Invoke(MediaPlaybackState.Buffering);
         _player.EndReached += (_, _) =>
         {
+            Diag("VLC event EndReached");
             _mediaEnded = true;
             MediaEnded?.Invoke();
         };
-        _player.EncounteredError += (_, _) => MediaFailed?.Invoke("播放失败");
+        _player.EncounteredError += (_, _) =>
+        {
+            Diag("VLC event EncounteredError");
+            MediaFailed?.Invoke("播放失败");
+        };
 
         _player.SetVideoFormatCallbacks(VideoFormatCb, VideoCleanupCb);
         _player.SetVideoCallbacks(VideoLockCb, VideoUnlockCb, VideoDisplayCb);
@@ -169,17 +196,22 @@ public sealed class PlaybackService : IDisposable
     public async Task Open(string path)
     {
         var seq = Interlocked.Increment(ref _openSeq);
+        Diag($"Open seq={seq} path={Path.GetFileName(path)}");
         await Prepare();
+        Diag($"Open seq={seq} after prepare current={Volatile.Read(ref _openSeq)}");
         if (seq != Volatile.Read(ref _openSeq))
         {
+            Diag($"Open seq={seq} STALE skip");
             return;
         }
         _openedNotified = false;
         _mediaEnded = false;
         _currentPath = path;
         using var media = new Media(_libvlc!, path, FromType.FromPath);
-        _player!.Media = media;
+        Diag($"Open seq={seq} set Media, state={_player!.State}");
+        _player.Media = media;
         _player.Play();
+        Diag($"Open seq={seq} Play called, state={_player.State} isPlaying={_player.IsPlaying}");
         _playRequested = true;
     }
 
@@ -310,6 +342,7 @@ public sealed class PlaybackService : IDisposable
             Marshal.FreeHGlobal(_framePtr);
         }
         _framePtr = Marshal.AllocHGlobal((int)(pitch * height));
+        Diag($"VideoFormatCb {width}x{height} pitch={pitch} ptr={_framePtr}");
         VideoSizeChanged?.Invoke(_frameWidth, _frameHeight);
         return 1;
     }
